@@ -36,6 +36,7 @@
         </g>
       </svg>
     </div>
+    <button id="sndTitle" class="snd-title" aria-pressed="true" title="音（BGM・効果音）"><span class="on">♪ 音あり</span><span class="off">音なし</span></button>
     <div class="hero-text">
       <p class="kicker">加賀・白山から奥能登の狼煙まで　全340駅</p>
       <h1>いしかわ<br>鉄道すごろく</h1>
@@ -79,9 +80,12 @@
       <button id="zOut" title="引く" aria-label="引く">－</button>
       <button id="zFit" title="全体を見る" aria-label="全体を見る">⛶</button>
       <button id="follow" title="手番の人を追いかける" aria-pressed="true">追尾</button>
+      <button id="yen" title="買えるかな？：買える物件がある駅に￥、全部買えば独占できる駅は回る￥" aria-pressed="false">￥</button>
+      <button id="co" title="会社情報（総資産・物件・カード）">会社</button>
       <button id="ff" title="CPUの手番を早送り" aria-pressed="false">⏩CPU</button>
       <button id="quality" title="画質（遅いときは下げる）">画質</button>
-      <button id="snd" title="効果音" aria-pressed="true">音</button>
+      <button id="cfg" title="設定（スピード・年数・音量）" aria-label="設定">⚙</button>
+      <button id="snd" title="音（BGM・効果音）。音量は⚙設定で" aria-pressed="true">音</button>
       <button id="help" title="あそびかた" aria-label="あそびかた">？</button>
     </div>
   </div>
@@ -99,6 +103,7 @@
 <div id="dice" hidden aria-live="assertive"></div>
 <div id="cutin" hidden role="status"></div>
 <div id="slot" hidden role="status"></div>
+<div id="stage" hidden aria-live="polite"></div>
 <div id="toast" aria-live="polite"></div>
 <div id="modal" hidden role="dialog" aria-modal="true"><div class="box"><div id="modalBody"></div><div id="modalBtns"></div></div></div>
 
@@ -110,11 +115,11 @@
   <div class="rule"><b class="sq" style="background:#7b4bb5">渦</b><div><b>かくれ道</b>ほかのかくれ道のどれかへ飛ぶ。</div></div>
   <div class="rule"><b class="sq" style="background:#e2558f">福</b><div><b>福引き所</b>当たれば大金。<b class="sq" style="background:#1aa3a8">写</b>写し所はカードを1枚複製できる。</div></div>
   <div class="rule"><b class="sq" style="background:#2b2f45">谷</b><div><b>ふぶき谷</b>ふぶき小僧のすみか。お金を取られ、いらないカードを押し付けられる。</div></div>
-  <div class="rule"><b class="sq st"></b><div><b>物件駅</b>駅ごとの物件（農林・水産・食品・工業・観光・商業）を買える。毎年3月の決算で「価格×収益率」が入り、駅の物件を全部持つと<b>独占</b>で2倍。屋根が金色の駅は⛽<b>給油駅</b>（移動カードが満タンに）。</div></div>
+  <div class="rule"><b class="sq st"></b><div><b>物件駅</b>駅ごとの物件（農林・水産・食品・工業・観光・商業）を買える。毎年3月の決算で「価格×収益率」が入り、駅の物件を全部持つと<b>独占</b>で2倍。屋根が金色の駅は⛽<b>給油駅</b>（移動カードが満タンに）。買う画面では1件ずつ買うほか、えらんでまとめて買ったり、<b>まとめ買い</b>（安い順に買えるだけ）もできる。物件名の色は、赤＝お金が足りない、緑＝自分の物件、青＝ほかの人の物件。</div></div>
   <div class="rule"><b class="sq dest">🚩</b><div><b>目的地</b>サイコロの目でちょうど止まると到着。一番に着くと援助金、借金があれば帳消し。</div></div>
   <div class="rule"><b class="sq debt">⛄</b><div><b>ふぶき小僧</b>誰かが目的地に着くと、目的地からいちばん遠い人に付く。すれ違ったり追いついたりすると移る。手番の終わりにいたずらをし、長く付くと「大ふぶき」に変わる。</div></div>
-  <div class="rule"><b class="sq debt">¥</b><div><b>お金が足りないとき</b>物件を半額で売って埋める。それでも足りなければ借金。</div></div>
-  <p class="rule-note">サイコロは1個。移動カード（のと急行・かが特急など）で2〜8個に増やせる。燃料（●）がある間なんども使え、給油駅で満タンに戻る。最終年の3月の決算で総資産（所持金＋物件の価格）が一番多い人の勝ち。<br>操作：大きなボタンを押していけば進む。地図はドラッグで移動、ホイール・ピンチで拡大縮小。キーボード：Space＝サイコロ、C＝カード、←→＝行き先えらび、Enter＝決定</p>
+  <div class="rule"><b class="sq debt">¥</b><div><b>お金が足りないとき</b>物件を半額で売って埋める。<b>農林の物件は売らなくてよい</b>。それでも足りなければ借金。</div></div>
+  <p class="rule-note">サイコロは1個。移動カード（のと急行・かが特急など）で2〜8個に増やせる。燃料（●）がある間なんども使え、給油駅で満タンに戻る。最終年の3月の決算で総資産（所持金＋物件の価格）が一番多い人の勝ち。<br>操作：大きなボタンを押していけば進む。駅名の札をタップすると、止まる前でもその駅の物件と最短距離が見られる（行き先えらびの最中も）。上の「￥」で買える物件のある駅に￥が出る（回る￥は全部買えば独占）。「会社」で各プレイヤーの会社情報、⚙で途中からスピードや年数を変えられる。毎月オートセーブされ、タイトルの「つづきから」で再開できる。<br>地図はドラッグで移動、ホイール・ピンチで拡大縮小。キーボード：Space＝サイコロ、C＝カード、←→＝行き先えらび、Enter＝決定</p>
 </template>
 
 <script type="module" src="game.js"></script>

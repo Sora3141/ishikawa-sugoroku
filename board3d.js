@@ -437,27 +437,43 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   const towerM = shadowy(new THREE.InstancedMesh(box(.24, .62, .24), [hallMat, hallMat, hallTop, hallTop, new THREE.MeshLambertMaterial({ map: clockFace }), hallMat], Math.max(1, BIG_IDS.length)));
   const towerRoof = shadowy(new THREE.InstancedMesh(new THREE.ConeGeometry(.21, .26, 4), flat('#2f4f6f'), Math.max(1, BIG_IDS.length)));
   const stScale = id => BIG.includes(nodes[id].name) ? 1.3 : 1;
+  // 駅舎は線路の上に建てず、線路がつながっていない側に置いて線路のほうを向ける。
+  // 四方に線路がある駅は、斜め奥の角に小さめに置く
+  const stSide = id => {
+    const n = nodes[id], has = d => adj[id].some(v => nodes[v].gx - n.gx === d[0] && nodes[v].gy - n.gy === d[1]);
+    // 手前（カメラ側）には建てない：奥 → 右 → 左 → 奥の角 の順
+    const side = [[0, -1], [1, 0], [-1, 0]].find(d => !has(d));
+    if (side) return { dx: side[0], dz: side[1], ang: Math.atan2(-side[0], -side[1]), k: 1, off: .66 };
+    return { dx: -.72, dz: -.72, ang: Math.atan2(1, 1), k: .72, off: .66 };
+  };
+  const annex = shadowy(new THREE.InstancedMesh(box(1, .2, 1), stoneMat, N), false, true);   // 駅舎の下の土台
   const stTop = id => LAND + .2 + (BIG.includes(nodes[id].name) ? 1.08 : .72);
+  const sideOf = {};
   {
     const M = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), one = new THREE.Vector3(1, 1, 1);
     STATION_IDS.forEach((id, i) => {
       const n = nodes[id], [x, z] = W(n.gx, n.gy), s = stScale(id);
       M.compose(new THREE.Vector3(x, LAND + .04, z), q, one); base0.setMatrixAt(i, M);
       M.compose(new THREE.Vector3(x, LAND + .13, z), q, one); plat.setMatrixAt(i, M);
-      M.compose(new THREE.Vector3(x, LAND + .205, z + .46), q, one); edge.setMatrixAt(i, M);
-      M.compose(new THREE.Vector3(x, LAND + .2 + .21 * s, z - .12), q, new THREE.Vector3(s, s, s)); hall.setMatrixAt(i, M);
-      M.compose(new THREE.Vector3(x, LAND + .2 + .42 * s, z - .12), q, new THREE.Vector3(.76 * s, .6 * s, .6 * s)); roof.setMatrixAt(i, M);
+      const sd = stSide(id), hs = s * sd.k, hx = x + sd.dx * sd.off, hz = z + sd.dz * sd.off, hq = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), sd.ang);
+      sideOf[id] = sd;
+      M.compose(new THREE.Vector3(x + sd.dx * .38, LAND + .205, z + sd.dz * .38), hq, new THREE.Vector3(sd.k, 1, 1)); edge.setMatrixAt(i, M);   // ホームの黄色い線（線路ぎわ）
+      M.compose(new THREE.Vector3(hx, LAND + .1, hz), hq, new THREE.Vector3(.74 * hs, 1, .6 * hs)); annex.setMatrixAt(i, M);
+      M.compose(new THREE.Vector3(hx, LAND + .2 + .21 * hs, hz), hq, new THREE.Vector3(hs, hs, hs)); hall.setMatrixAt(i, M);
+      M.compose(new THREE.Vector3(hx, LAND + .2 + .42 * hs, hz), hq, new THREE.Vector3(.76 * hs, .6 * hs, .6 * hs)); roof.setMatrixAt(i, M);
       plat.setColorAt(i, c.set('#efe5cf')); roof.setColorAt(i, c.set(n.refuel ? '#d9a521' : '#c23b2e'));
       blobs.push([x, z, .95]);
     });
     BIG_IDS.forEach((id, i) => {
-      const n = nodes[id], [x, z] = W(n.gx, n.gy);
-      M.compose(new THREE.Vector3(x + .36, LAND + .2 + .31, z - .2), q, one); towerM.setMatrixAt(i, M);
-      M.compose(new THREE.Vector3(x + .36, LAND + .2 + .62 + .13, z - .2), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 4), one); towerRoof.setMatrixAt(i, M);
+      const n = nodes[id], [x, z] = W(n.gx, n.gy), sd = sideOf[id], a = sd.ang;
+      // 時計塔は駅舎の横（駅舎から見て右うしろ）
+      const tx = x + sd.dx * sd.off + Math.cos(a) * .5 * sd.k + Math.sin(a) * -.12, tz = z + sd.dz * sd.off - Math.sin(a) * .5 * sd.k + Math.cos(a) * -.12;
+      M.compose(new THREE.Vector3(tx, LAND + .2 + .31, tz), q, one); towerM.setMatrixAt(i, M);
+      M.compose(new THREE.Vector3(tx, LAND + .2 + .62 + .13, tz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 4), one); towerRoof.setMatrixAt(i, M);
     });
     towerM.count = towerRoof.count = BIG_IDS.length;
   }
-  scene.add(base0, plat, edge, hall, roof, towerM, towerRoof);
+  scene.add(base0, plat, edge, annex, hall, roof, towerM, towerRoof);
   const stIndex = Object.fromEntries(STATION_IDS.map((id, i) => [id, i]));
 
   // ---------- 海の上を通る線路の橋脚 ----------
@@ -590,30 +606,119 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
       placeToken(i, p.pos);
     });
   }
-  const OFF = [[-.2, -.18], [.2, -.18], [-.2, .2], [.2, .2]];
-  const ST_OFF = [[-.3, .42], [.3, .42], [-.3, .78], [.3, .78]]; // 駅では駅舎の手前に並ぶ
-  const tokenSpot = (i, id) => { const n = nodes[id], [x, z] = W(n.gx, n.gy), o = n.type === 'st' ? ST_OFF[i] : OFF[i]; return new THREE.Vector3(x + o[0], LAND + (n.type === 'st' ? .2 : .16), z + o[1]); };
-  function placeToken(i, id) { const t = tokens[i]; t.node = id; t.pos.copy(tokenSpot(i, id)); t.g.position.copy(t.pos); }
-  // 線路に沿って走る：角は少し丸め、走り出しは加速・止まる前は減速。マスを通るたびに onStep(k) を呼ぶ
+  // ---------- 線路の上を走る ----------
+  // コマはいつもレールの中心線の上にいる。同じマスに何台かいるときは、線路の上に前後に並ぶ（あとから来た列車はうしろで止まる）
+  const railY = id => LAND + (nodes[id].type === 'st' ? .2 : .16);
+  const center = id => { const n = nodes[id], [x, z] = W(n.gx, n.gy); return new THREE.Vector3(x, railY(id), z); };
+  const dirOf = (a, b) => { const p = center(a), q = center(b); return new THREE.Vector3(Math.sign(q.x - p.x), 0, Math.sign(q.z - p.z)); };
+  const headingVec = yaw => new THREE.Vector3(Math.round(Math.sin(yaw)), 0, Math.round(Math.cos(yaw)));
+  const yawOf = d => Math.atan2(d.x, d.z);
+  // 止まれる場所の候補：マスの中心 → 来た線路のうしろ → 前の線路 → ほかの線路。どれも実際にある線路の上。
+  // 4台目以降は横の待避線（駅では駅舎と反対側）
+  const PARK = .86;
+  const hasLink = (id, d) => adj[id].some(v => dirOf(id, v).dot(d) > .9);
+  function parkSpots(id, head) {
+    const c = center(id), out = [{ pos: c.clone(), head: head.clone(), via: true }];
+    const back = head.clone().negate();
+    if (hasLink(id, back)) out.push({ pos: c.clone().addScaledVector(back, PARK), head: head.clone(), via: false });
+    if (hasLink(id, head)) out.push({ pos: c.clone().addScaledVector(head, PARK), head: head.clone(), via: true });
+    adj[id].map(v => dirOf(id, v)).filter(d => Math.abs(d.dot(head)) < .1)
+      .forEach(d => out.push({ pos: c.clone().addScaledVector(d, PARK), head: d, via: true }));
+    const side = new THREE.Vector3(head.z, 0, -head.x), sd = sideOf[id];
+    if (sd && side.x * sd.dx + side.z * sd.dz > 0) side.negate();
+    out.push({ pos: c.clone().addScaledVector(side, .46), head: head.clone(), via: true });
+    return out;
+  }
+  // そのマスで空いている止まり場所（自分以外の止まっている列車の数で決める）
+  const slotAt = (i, id) => tokens.filter((t, k) => k !== i && t.node === id && !t.moving).length;
+  const parkSpot = (i, id, head) => { const sp = parkSpots(id, head); return sp[Math.min(slotAt(i, id), sp.length - 1)]; };
+  // 置くときの向き：うしろに線路がある向き（＝その線路から来た向き）
+  function restHeading(t, id) {
+    const links = adj[id].map(v => dirOf(id, v)), h = headingVec(t.g.rotation.y), both = d => hasLink(id, d) && hasLink(id, d.clone().negate());
+    if (both(h)) return h;                                     // 通り抜けの線路に沿っている
+    const thru = links.find(both); if (thru) return thru.clone();
+    if (hasLink(id, h.clone().negate())) return h;
+    return links.length ? links[0].clone().negate() : h;
+  }
+  function placeToken(i, id) {
+    const t = tokens[i]; t.node = id;
+    const sp = parkSpot(i, id, restHeading(t, id));
+    t.pos.copy(sp.pos); t.g.position.copy(t.pos); t.g.rotation.y = yawOf(sp.head);
+  }
+  // 折れ線の角を円弧で丸めた道のりを、細かい点の列にする
+  function railPolyline(wps) {
+    const out = [wps[0].clone()];
+    for (let k = 1; k < wps.length - 1; k++) {
+      const a = wps[k - 1], b = wps[k], c = wps[k + 1];
+      const d1 = b.clone().sub(a).setY(0), d2 = c.clone().sub(b).setY(0), l1 = d1.length(), l2 = d2.length();
+      if (l1 < 1e-4 || l2 < 1e-4) { out.push(b.clone()); continue; }
+      d1.divideScalar(l1); d2.divideScalar(l2);
+      const dot = d1.dot(d2);
+      if (dot > .999 || dot < -.999) { out.push(b.clone()); continue; }   // まっすぐ、または行き止まりで折り返し
+      const r = Math.min(.5, l1 / 2, l2 / 2);                              // 直角の角を半径 r の円弧で
+      const p0 = b.clone().addScaledVector(d1, -r), p1 = b.clone().addScaledVector(d2, r);
+      for (let j = 0; j <= 8; j++) {                                        // 2次ベジェで円弧に近い形
+        const u = j / 8, m = 1 - u;
+        out.push(new THREE.Vector3(m * m * p0.x + 2 * m * u * b.x + u * u * p1.x, m * m * p0.y + 2 * m * u * b.y + u * u * p1.y, m * m * p0.z + 2 * m * u * b.z + u * u * p1.z));
+      }
+    }
+    out.push(wps.at(-1).clone());
+    return out;
+  }
+  // 線路に沿って走る：角は円弧で曲がり、走り出しは加速・止まる前は減速。マスを通るたびに onStep(k) を呼ぶ
   function runPath(i, path, msPerStep, onStep) {
     const t = tokens[i];
     if (!path.length) return Promise.resolve();
-    const center = id => { const n = nodes[id], [x, z] = W(n.gx, n.gy); return new THREE.Vector3(x, LAND + (n.type === 'st' ? .2 : .16), z); };
-    const pts = [t.g.position.clone(), ...path.slice(0, -1).map(center), tokenSpot(i, path.at(-1))];
-    const curve = pts.length > 2 ? new THREE.CatmullRomCurve3(pts, false, 'centripetal') : new THREE.LineCurve3(pts[0], pts[1]);
-    const SUB = 12, lens = curve.getLengths((pts.length - 1) * SUB), L = lens.at(-1) || 1;
-    const at = path.map((_, k) => lens[(k + 1) * SUB] / L);   // 各マスを通る位置（道のりの割合）
+    const from = t.node, ids = [from, ...path];
+    const endHead = dirOf(ids.at(-2), ids.at(-1));
+    t.moving = true;
+    const spot = parkSpot(i, path.at(-1), endHead), end = spot.pos;
+    // 通る点：いまの位置 → 出発マスの中心 → 途中のマスの中心 → 止まる位置
+    const wps = [t.g.position.clone()];
+    const c0 = center(from);
+    if (wps[0].distanceTo(c0) > .05) wps.push(c0);
+    path.slice(0, -1).forEach(id => wps.push(center(id)));
+    const last = center(path.at(-1));
+    // うしろに並ぶときは中心まで行かずに手前で止まる。ほかは中心を通ってから
+    if (spot.via && last.distanceTo(end) > .01) wps.push(last);
+    wps.push(end);
+    const pts = railPolyline(wps);
+    const cum = [0]; for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + pts[k].distanceTo(pts[k - 1]));
+    const L = cum.at(-1) || 1;
+    // 各マスを通る道のり：マスの中心にいちばん近い点
+    const at = path.map((id, k) => {
+      if (k === path.length - 1) return L;
+      const c = center(id); let best = 0, bd = Infinity;
+      pts.forEach((p, j) => { const d = (p.x - c.x) ** 2 + (p.z - c.z) ** 2; if (d < bd) { bd = d; best = j; } });
+      return cum[best];
+    });
+    for (let k = 1; k < at.length; k++) at[k] = Math.max(at[k], at[k - 1]);
     const T = msPerStep * path.length, ta = Math.min(T * .3, 450), vmax = L / (T - ta);   // 加速・減速は同じ長さ
     const dist = s => s < ta ? vmax / ta * s * s / 2 : s < T - ta ? vmax * (s - ta / 2) : L - vmax / ta * (T - s) ** 2 / 2;
-    let next = 0;
+    const pointAt = d => {
+      let lo = 0, hi = cum.length - 1;
+      while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] <= d) lo = m; else hi = m; }
+      const seg = cum[hi] - cum[lo] || 1, u = Math.min(1, Math.max(0, (d - cum[lo]) / seg));
+      return { p: pts[lo].clone().lerp(pts[hi], u), dir: pts[hi].clone().sub(pts[lo]).setY(0) };
+    };
+    let next = 0, yaw = t.g.rotation.y, lastD = 0;
     return new Promise(res => {
       const t0 = performance.now();
       const tick = now => {
-        const s = Math.min(T, now - t0), u = Math.min(1, Math.max(0, dist(s) / L));
-        t.g.position.copy(curve.getPointAt(u)); t.pos.copy(t.g.position);
-        const d = curve.getTangentAt(u); if (d.lengthSq() > 1e-6) t.g.rotation.y = Math.atan2(d.x, d.z);
-        while (next < path.length && (at[next] <= u + 1e-4 || s >= T)) { t.node = path[next]; onStep?.(next); next++; }
-        if (s < T) requestAnimationFrame(tick); else res();
+        const s = Math.min(T, now - t0), d = Math.min(L, Math.max(0, dist(s)));
+        const { p, dir } = pointAt(d);
+        t.g.position.copy(p); t.pos.copy(p);
+        if (dir.lengthSq() > 1e-8) {
+          // 車体の向きは進んだ道のりに応じてなめらかに線路の向きへ（その場でくるっと回らない）
+          const want = Math.atan2(dir.x, dir.z);
+          let dy = want - yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+          yaw += dy * (1 - Math.exp(-(d - lastD) / .08));
+          t.g.rotation.y = yaw;
+        }
+        lastD = d;
+        while (next < path.length && (at[next] <= d + 1e-4 || s >= T)) { t.node = path[next]; onStep?.(next); next++; }
+        if (s < T) requestAnimationFrame(tick);
+        else { t.moving = false; t.g.position.copy(end); t.pos.copy(end); t.g.rotation.y = yawOf(spot.head); res(); }
       };
       requestAnimationFrame(tick);
     });
@@ -828,7 +933,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     }
     // 引いて見ているときは小さな駅の名前を隠す（大きな駅・目的地・独占駅は出す）
     const far = cam.dist > 34;
-    labels.forEach(l => { if (far && !l.big && !l.el.classList.contains('dest') && !l.el.classList.contains('mono')) { l.el.style.display = 'none'; return; } toScreen(l.pos, l.el); });
+    labels.forEach(l => { if (far && !l.big && !l.el.classList.contains('dest') && !l.el.classList.contains('mono') && !l.el.classList.contains('yen')) { l.el.style.display = 'none'; return; } toScreen(l.pos, l.el); });
     for (let i = floats.length - 1; i >= 0; i--) {
       const f = floats[i], age = (now - f.t0) / 1500;
       if (age >= 1) { f.el.remove(); floats.splice(i, 1); continue; }
@@ -840,6 +945,8 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   }
 
   // 駅の表示（物件の持ち主の点・独占の色）
+  // 買えるかな：0＝なし、1＝￥（買える物件あり）、2＝回る￥（全部買えば独占）
+  function setBuyMark(id, m) { const el = labels.get(id).el; el.classList.toggle('yen', m > 0); el.classList.toggle('yen2', m === 2); }
   function setStation(id, { pips, mono }) {
     const l = labels.get(id); l.el.querySelector('.pips').innerHTML = pips.map(c => `<i style="background:${c || ''}"></i>`).join('');
     l.el.style.setProperty('--mono', mono || ''); l.el.classList.toggle('mono', !!mono);
@@ -850,7 +957,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   requestAnimationFrame(frame);
   return Object.assign(api, {
     setPlayers, placeToken, runPath, setCurrent, setImp, setDest, setCandidates, clearCandidates, fx, setSeason, setQuality,
-    quality: () => qName, focusNode, track, fitNodes, fitAll, zoom, layoutSquares, setStation,
+    quality: () => qName, focusNode, track, fitNodes, fitAll, zoom, layoutSquares, setStation, setBuyMark,
     tokenNode: i => tokens[i]?.node,
     _debug: { cam, camera, tokens, W, LAND, renderer, scene, labels },
   });

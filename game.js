@@ -1,6 +1,7 @@
 // いしかわ鉄道すごろく：ゲームの進行と画面
 import { RULE, SEASON_OF, CATS, CARDS, CARD_TABLE, SHOPS, SQ, EVENTS, inNoto, snowZone, nodes, adj, props, byName, STATION_IDS, distFrom, reach, WARPS, HOME } from './data.js';
 import { createBoard } from './board3d.js';
+import { createAudio } from './audio.js';
 
 const $ = s => document.querySelector(s);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -52,29 +53,13 @@ const idx = p => G.players.indexOf(p);
 const sqName = n => n.type === 'st' ? n.name + '駅' : n.type === 'card' ? CARD_TABLE[n.lv].name : n.type === 'shop' ? SHOPS[n.shop].name : SQ[n.type].name;
 const sqColor = n => n.type === 'card' ? CARD_TABLE[n.lv].color : SQ[n.type].color;
 
-// ---------- 効果音（Web Audio の簡単な電子音。音色は独自） ----------
-const Sound = {
-  on: store.get('sound', true), ctx: null,
-  play(notes, type = 'triangle', dur = 0.09, vol = 0.07) {
-    if (!this.on) return;
-    try {
-      this.ctx ??= new AudioContext();
-      const t0 = this.ctx.currentTime;
-      notes.forEach((f, i) => {
-        const o = this.ctx.createOscillator(), g = this.ctx.createGain(), t = t0 + i * dur;
-        o.type = type; o.frequency.value = f;
-        g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur * 1.8);
-        o.connect(g).connect(this.ctx.destination); o.start(t); o.stop(t + dur * 2);
-      });
-    } catch { /* 音が出せない環境 */ }
-  },
-};
-const SFX = {
-  tick: () => Sound.play([700], 'square', 0.03, 0.025), step: () => Sound.play([520], 'sine', 0.04, 0.03),
-  coin: () => Sound.play([988, 1319], 'square', 0.07, 0.04), lose: () => Sound.play([392, 330, 262], 'sawtooth', 0.1, 0.035),
-  card: () => Sound.play([784, 988, 1175], 'triangle', 0.07), buy: () => Sound.play([880, 1175, 1568], 'triangle', 0.06),
-  fanfare: () => Sound.play([523, 659, 784, 1047, 784, 1047], 'triangle', 0.11, 0.08), snow: () => Sound.play([1568, 1175, 1397, 1047], 'sine', 0.09, 0.05),
-};
+// ---------- 音（audio.js：Web Audio で鳴らすオリジナルの BGM・ジングル・効果音） ----------
+const Audio = createAudio(store);
+const SFX = new Proxy({}, { get: (_, k) => () => Audio.sfx(k) });   // SFX.coin() のように鳴らす
+const jingle = name => Audio.jingle(name);
+// 場面の BGM：ふぶき小僧が付いている人の番はその曲、ほかは季節の曲
+const SEASON_BGM = { 春: 'spring', 夏: 'summer', 秋: 'autumn', 冬: 'winter' };
+function fieldMusic() { Audio.bgm(G.imp >= 0 && G.imp === G.cur ? (G.impLv ? 'storm' : 'imp') : SEASON_BGM[season()]); }
 function log(s) {
   const li = document.createElement('li'); li.innerHTML = s;
   $('#log').prepend(li);
@@ -102,7 +87,7 @@ function modal(html, btns = [['OK', true, 'primary']], bind, escVal) {
     body.innerHTML = html; box.innerHTML = '';
     btns.forEach(([label, val, cls = 'ghost']) => {
       const b = document.createElement('button');
-      b.textContent = label; b.className = cls; b.onclick = () => close(val);
+      b.textContent = label; b.className = cls; b.onclick = () => { SFX.ui(); close(val); };
       box.append(b);
     });
     G.modalEsc = escVal !== undefined ? () => close(escVal) : null;
@@ -178,15 +163,16 @@ function render() {
   tb.style.setProperty('--pc', me.color);
   tb.innerHTML = `${avatar(G.cur, 44)}<div><div class="nm">${esc(me.name)}の番${G.imp === G.cur ? `<span class="tag imp">${G.impLv ? '大ふぶき' : 'ふぶき小僧'}</span>` : ''}</div>
     <div class="money ${me.money < 0 ? 'debt' : ''}" data-money="${G.cur}">${fmt(me.money)}</div></div>`;
-  $('#destBox').innerHTML = `${ART['lm:' + d.name] ? `<span class="lm">${img('lm:' + d.name)}</span>` : '<span class="lm flagic">🚩</span>'}<span><small>目的地</small><strong>${d.name}</strong>
+  if (G.picking) $('#destBox').innerHTML = `<span class="lm flagic">🎰</span><span><small>目的地</small><strong>抽選中</strong></span>`;
+  else $('#destBox').innerHTML = `${ART['lm:' + d.name] ? `<span class="lm">${img('lm:' + d.name)}</span>` : '<span class="lm flagic">🚩</span>'}<span><small>目的地</small><strong>${d.name}</strong>
     <span class="dist">あと<b>${G.dist[me.pos]}</b>マス・援助金 ${fmt(G.bonus)}</span></span>`;
   const order = G.players.map((_, i) => i).sort((a, b) => assets(b) - assets(a));
   $('#players').innerHTML = G.players.map((p, i) => `
-    <button class="pl ${i === G.cur ? 'now' : ''}" style="--pc:${p.color}" data-i="${i}" title="${esc(p.name)}の位置を見る">
+    <button class="pl ${i === G.cur ? 'now' : ''}" style="--pc:${p.color}" data-i="${i}" title="${esc(p.name)}の会社情報を見る">
       ${avatar(i, 34)}
       <span class="pinfo"><span class="nm">${esc(p.name)}${p.cpu ? '<span class="tag">CPU</span>' : ''}${G.imp === i ? `<span class="tag imp">${G.impLv ? '大ふぶき' : 'ふぶき'}</span>` : ''}</span>
       <span class="money ${p.money < 0 ? 'debt' : ''}">${p.money < 0 ? '借金 ' + fmt(-p.money) : fmt(p.money)}</span>
-      <span class="meta">資産 ${fmt(assets(i))}・物件${mine(i).length}・札${p.cards.length}・🚩${G.dist[p.pos]}</span></span>
+      <span class="meta">資産 ${fmt(assets(i))}・物件${mine(i).length}・札${p.cards.length}・🚩${G.picking ? '？' : G.dist[p.pos]}</span></span>
       <span class="rank">${order.indexOf(i) + 1}<small>位</small></span>
     </button>`).join('');
   // 所持金の数字が動いて見えるように
@@ -198,24 +184,49 @@ function render() {
     board.setStation(id, { pips: ps.map(q => q.owner >= 0 ? G.players[q.owner].color : ''), mono: mono ? G.players[o].color : null });
   });
   board.setImp(G.imp, G.impLv, ART.imp);
+  buyMarks();
 }
 
 // ---------- 物件 ----------
 const catChip = c => `<span class="cat" style="background:${CATS[c]}">${c}</span>`;
-function propsHTML(st, p, mode) {
-  const list = props.filter(q => q.st === st);
+// まとめ買い：売り出し中の物件を安い順に、お金が続くかぎり買う
+function bulkPlan(p, st) {
+  let left = p.money; const out = [];
+  props.filter(q => q.st === st && q.owner < 0).sort((a, b) => a.price - b.price)
+    .forEach(q => { if (q.price <= left) { left -= q.price; out.push(q); } });
+  return out;
+}
+// 買い足すと独占になるか（売り出し中を全部買えば独占できる駅）
+const canMono = (st, i) => props.filter(q => q.st === st).every(q => q.owner < 0 || q.owner === i) && hasFree(st);
+// 駅の物件の表。p＝見ている人（色分けに使う）。mode: 'buy'＝買う画面、'view'＝見るだけ。sel＝えらんだ物件の番号
+function propsHTML(st, p, mode, sel = new Set()) {
+  const list = props.filter(q => q.st === st), me = p ? idx(p) : -1;
+  const picked = [...sel].reduce((a, k) => a + list[k].price, 0);
   const items = list.map((q, i) => {
     let right;
-    if (q.owner >= 0) right = `<span class="owner" style="background:${G.players[q.owner].color}">${esc(G.players[q.owner].name)}</span>`;
-    else if (mode === 'buy') right = p.money >= q.price ? `<button class="gold-btn" data-buy="${i}">買う</button>` : `<button class="ghost" disabled>お金が足りない</button>`;
-    else right = '<span class="owner free">売り出し中</span>';
-    return `<li class="prop ${q.owner >= 0 ? 'owned' : ''}"><div><div class="pn">${catChip(q.cat)}${q.name}</div>
+    const poor = q.owner < 0 && p && p.money < q.price;
+    if (q.owner >= 0) right = `<span class="owner" style="background:${G.players[q.owner].color}">${q.owner === me ? '自分' : esc(G.players[q.owner].name)}</span>`;
+    else if (mode === 'buy') {
+      const on = sel.has(i), room = on || picked + q.price <= p.money;
+      right = poor ? `<button class="ghost" disabled>お金が足りない</button>`
+        : `<span class="buy-ctl"><label class="pick ${room ? '' : 'off'}" title="${room ? 'えらんでまとめて買う' : 'これ以上はお金が足りない'}"><input type="checkbox" data-pick="${i}" aria-label="${esc(q.name)}をえらぶ" ${on ? 'checked' : ''} ${room ? '' : 'disabled'}><span>えらぶ</span></label><button class="gold-btn" data-buy="${i}">買う</button></span>`;
+    } else right = `<span class="owner free">${poor ? 'お金が足りない' : '売り出し中'}</span>`;
+    // 本家と同じ色分け：お金が足りない＝赤、自分の物件＝緑、ほかの人の物件＝青
+    const tone = q.owner === me && me >= 0 ? 'mine' : q.owner >= 0 ? 'other' : poor ? 'poor' : '';
+    return `<li class="prop ${q.owner >= 0 ? 'owned' : ''} ${tone} ${sel.has(i) ? 'picked' : ''}"><div><div class="pn">${catChip(q.cat)}${q.name}</div>
       <div class="pm">${fmt(q.price)}・収益率 ${q.rate}%（年 ${fmt(q.price * q.rate / 100)}）</div></div>${right}</li>`;
   }).join('');
-  const owners = new Set(list.map(q => q.owner)), me = p ? idx(p) : -1, have = list.filter(q => q.owner === me).length;
-  const meter = owners.size === 1 && list[0].owner >= 0 ? `${esc(G.players[list[0].owner].name)}が独占中（収益${RULE.MONO_MULT}倍）`
+  const owners = new Set(list.map(q => q.owner)), have = list.filter(q => q.owner === me).length;
+  const meter = owners.size === 1 && list[0].owner >= 0 ? `${list[0].owner === me ? '自分' : esc(G.players[list[0].owner].name)}が独占中（収益${RULE.MONO_MULT}倍）`
     : me >= 0 && have ? `独占まであと${list.length - have}件` : `全${list.length}件そろえると独占で収益${RULE.MONO_MULT}倍`;
-  return `<ul class="props">${items}</ul><p class="mono-meter">${meter}</p>`;
+  const dots = `<span class="dots">${list.map(q => `<i style="${q.owner >= 0 ? `background:${G.players[q.owner].color}` : ''}"></i>`).join('')}</span>`;
+  let plan = '';
+  if (p && hasFree(st)) {
+    const b = bulkPlan(p, st), sum = b.reduce((a, q) => a + q.price, 0), free = list.filter(q => q.owner < 0).length;
+    plan = !b.length ? `<p class="bulk-note">いまの所持金で買える物件はない</p>`
+      : `<p class="bulk-note">まとめ買いなら ${b.length}件・${fmt(sum)}${b.length === free && canMono(st, me) ? '<b>　→ 独占できる！</b>' : ''}</p>`;
+  }
+  return `<ul class="props">${items}</ul><p class="mono-meter">${meter}${dots}</p>${plan}`;
 }
 const stationHead = (st, sub) => {
   const n = nodes[st], info = [n.city, n.basis].filter(Boolean).map(esc).join('・');
@@ -225,7 +236,7 @@ function buyProp(p, q) {
   p.money -= q.price; q.owner = idx(p); SFX.buy();
   log(`🏠${pname(idx(p))}が${nodes[q.st].name}の${q.name}を${fmt(q.price)}で買った`);
   if (props.filter(x => x.st === q.st).every(x => x.owner === idx(p))) {
-    toast(`✨ ${esc(p.name)}が${nodes[q.st].name}を独占！ 収益${RULE.MONO_MULT}倍`, 'evMono'); log(`✨${pname(idx(p))}が${nodes[q.st].name}を独占！`);
+    jingle('mono'); toast(`✨ ${esc(p.name)}が${nodes[q.st].name}を独占！ 収益${RULE.MONO_MULT}倍`, 'evMono'); log(`✨${pname(idx(p))}が${nodes[q.st].name}を独占！`);
   }
 }
 function sellProp(p, q, rate = RULE.SELL_RATE) {
@@ -237,11 +248,20 @@ function sellProp(p, q, rate = RULE.SELL_RATE) {
 async function stationShop(p, st) {
   const list = props.filter(q => q.st === st);
   if (list.every(q => q.owner >= 0) && !hasFree(st)) return;
+  const sel = new Set();
   await modal('', [['買い物を終える', 'x', 'primary']], body => {
     const draw = () => {
+      [...sel].forEach(k => { if (list[k].owner >= 0) sel.delete(k); });
+      const picked = [...sel].reduce((a, k) => a + list[k].price, 0), bulk = bulkPlan(p, st), bulkSum = bulk.reduce((a, q) => a + q.price, 0);
       body.innerHTML = stationHead(st, '物件を買うと、毎年3月の決算で「価格×収益率」の収益が入る')
-        + `<div class="wallet"><span>所持金</span><strong class="${p.money < 0 ? 'debt' : ''}">${fmt(p.money)}</strong></div>` + propsHTML(st, p, 'buy');
+        + `<div class="wallet"><span>所持金</span><strong class="${p.money < 0 ? 'debt' : ''}">${fmt(p.money)}</strong>${sel.size ? `<span>えらんだ ${sel.size}件 ${fmt(picked)}・買ったあと ${fmt(p.money - picked)}</span>` : ''}</div>`
+        + propsHTML(st, p, 'buy', sel)
+        + `<div class="buy-bar"><button class="gold-btn" data-act="picked" ${sel.size ? '' : 'disabled'}>えらんだ${sel.size ? sel.size + '件' : '物件'}を買う${sel.size ? `（${fmt(picked)}）` : ''}</button>
+          <button class="gold-btn" data-act="bulk" ${bulk.length ? '' : 'disabled'} title="安い物件から順に、お金が続くかぎり買う">まとめ買い${bulk.length ? `（${bulk.length}件 ${fmt(bulkSum)}）` : ''}</button></div>`;
       body.querySelectorAll('[data-buy]').forEach(b => { b.onclick = () => { buyProp(p, list[+b.dataset.buy]); render(); draw(); }; });
+      body.querySelectorAll('[data-pick]').forEach(c => { c.onchange = () => { const k = +c.dataset.pick; c.checked ? sel.add(k) : sel.delete(k); draw(); }; });
+      body.querySelector('[data-act="picked"]').onclick = () => { [...sel].sort((a, b) => list[a].price - list[b].price).forEach(k => buyProp(p, list[k])); sel.clear(); render(); draw(); };
+      body.querySelector('[data-act="bulk"]').onclick = () => { bulkPlan(p, st).forEach(q => buyProp(p, q)); sel.clear(); render(); draw(); };
     };
     draw();
   }, 'x');
@@ -345,14 +365,22 @@ async function cardShop(p, k) {
 function choose(ends, p) {
   return new Promise(res => {
     const list = [...ends.keys()].sort((a, b) => G.dist[a] - G.dist[b]);
+    const stInfo = id => {
+      if (nodes[id].type !== 'st') return '';
+      const free = props.filter(q => q.st === id && q.owner < 0), ok = free.filter(q => q.price <= p.money).length;
+      return !free.length ? '・物件は売り切れ' : `・売出${free.length}件${ok ? `<b class="yen" title="買える物件がある">￥</b>` : ''}`;
+    };
     const d = dock(dockHead(p, '地図のマスか下のボタンでえらぶ（←→・Enter）') + `<div class="chips">${list.map(id => {
       const n = nodes[id], goal = id === G.dest;
       return `<button class="chip ${goal ? 'goal' : ''}" data-id="${id}"><span class="sw" style="background:${sqColor(n)}"></span>
-        <span>${goal ? '🚩 ' : ''}${sqName(n)}<small>${goal ? '目的地に到着！' : '目的地まで ' + G.dist[id] + 'マス'}</small></span></button>`;
-    }).join('')}</div><div class="main-row"><button class="primary main" id="go">ここに進む</button></div>`, p);
+        <span>${goal ? '🚩 ' : ''}${sqName(n)}<small>${goal ? '目的地に到着！' : '目的地まで ' + G.dist[id] + 'マス'}${stInfo(id)}</small></span></button>`;
+    }).join('')}</div><div class="main-row"><button class="primary main" id="go">ここに進む</button></div>
+      <div class="sub-row"><button class="ghost" id="peek">🔍 この駅の物件を見る</button></div>`, p);
     const C = G.choosing = { ends, sel: null };
+    d.querySelector('#peek').onclick = () => { if (nodes[C.sel].type === 'st') stationInfo(C.sel); };
     C.set = id => {
       C.sel = id;
+      const pk = d.querySelector('#peek'); pk.disabled = nodes[id].type !== 'st'; pk.textContent = nodes[id].type === 'st' ? `🔍 ${nodes[id].name}駅の物件を見る` : '🔍 駅をえらぶと物件が見られる';
       d.querySelectorAll('.chip').forEach(c => c.classList.toggle('sel', +c.dataset.id === id));
       d.querySelector(`.chip[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       board.setCandidates(list, id, ends.get(id));
@@ -370,12 +398,33 @@ function choose(ends, p) {
     if (G.follow) board.fitNodes([p.pos, ...list], 2);
   });
 }
+// 駅のデータを見る（本家の虫メガネ）。止まる前でも、遠くの駅でも見られる
+const viewer = () => { const p = G.players[G.cur]; return p.cpu ? G.players.find(q => !q.cpu) || p : p; };
+function stationInfo(id) {
+  const v = viewer(), d = distFrom(v.pos)[id];
+  return modal(stationHead(id, `${id === G.dest ? '🚩いまの目的地・' : ''}${nodes[id].refuel ? '⛽給油駅・' : ''}${esc(v.name)}から最短${d}マス・目的地まで${G.dist[id]}マス`)
+    + `<div class="wallet"><span>${esc(v.name)}の所持金</span><strong class="${v.money < 0 ? 'debt' : ''}">${fmt(v.money)}</strong></div>` + propsHTML(id, v, 'view'), [['閉じる', 0, 'primary']], null, 0);
+}
 function onPick(id) {
   const C = G.choosing;
-  if (C) { if (C.ends.has(id)) (C.sel === id ? C.pick() : C.set(id)); return; }
-  if (nodes[id].type === 'st' && $('#modal').hidden)
-    modal(stationHead(id, `${id === G.dest ? '🚩いまの目的地・' : ''}${nodes[id].refuel ? '⛽給油駅・' : ''}${esc(G.players[G.cur].name)}から${distFrom(G.players[G.cur].pos)[id]}マス`) + propsHTML(id, null, 'view'), [['閉じる', 0, 'primary']], null, 0);
-  else if ($('#modal').hidden && !G.choosing) toast(`${sqName(nodes[id])}`);
+  if (C && C.ends.has(id)) { C.sel === id ? C.pick() : C.set(id); return; }
+  if (!$('#modal').hidden) return;
+  if (nodes[id].type === 'st') stationInfo(id);
+  else toast(`${sqName(nodes[id])}`);
+}
+// 買えるかな：買える物件がある駅に￥、全部買えば独占できる駅は￥が回る
+const propsAt = {}; props.forEach(q => (propsAt[q.st] ??= []).push(q));
+function buyMarks() {
+  const v = viewer(), i = idx(v);
+  STATION_IDS.forEach(id => {
+    let mark = 0;
+    if (G.yen) {
+      const ps = propsAt[id], free = ps.filter(q => q.owner < 0).sort((a, b) => a.price - b.price);
+      if (free.length && free[0].price <= v.money)
+        mark = ps.every(q => q.owner < 0 || q.owner === i) && free.reduce((a, q) => a + q.price, 0) <= v.money ? 2 : 1;
+    }
+    board.setBuyMark(id, mark);
+  });
 }
 function onHover(id) { const C = G.choosing; if (C && C.ends.has(id) && C.sel !== id) C.set(id); }
 
@@ -391,13 +440,13 @@ async function rollDice(k, max = 6, fixed) {
   for (let t = 0; t < 10; t++) {
     vals = dies.map(() => 1 + rnd(max));
     dies.forEach((d, i) => { d.innerHTML = face(vals[i]); });
-    SFX.tick(); await wait(55);
+    SFX.dice(); await wait(55);
   }
   if (fixed) { vals = [fixed]; dies[0].innerHTML = face(fixed); }
   dies.forEach(d => { d.classList.remove('rolling'); d.classList.add('done'); });
   const n = vals.reduce((a, v) => a + v, 0);
   box.querySelector('.dice-sum').textContent = `${n} マス`;
-  SFX.card();
+  SFX.diceStop();
   log(`${pname(G.cur)}は🎲${vals.join('+')}＝${n}`);
   await wait(750);
   box.hidden = true;
@@ -442,7 +491,7 @@ function moveImp(to, why) {
   log(`⛄ふぶき小僧が${pname(to)}に乗りうつった（${why}）`);
 }
 async function teleport(p, to, text) {
-  board.fx(p.pos, text, 'info');
+  board.fx(p.pos, text, 'info'); SFX.whoosh();
   await wait(350);
   p.pos = to; board.placeToken(idx(p), to); if (G.follow) board.track(idx(p), TD());
   render(); await wait(500);
@@ -469,7 +518,16 @@ function commandMenu(p) {
 async function cardMenu(p) {
   return modal(mHead('カードを使う', `${p.cards.length}/${RULE.MAX_CARDS}枚。移動カードは燃料（●）がある間なんども使える`, '🃏', 'var(--kon)')
     + `<div class="hand-grid">${p.cards.map((c, k) => { const why = canUse(p, c); return cardFace(c, `data-use="${k}" ${why ? `disabled title="${why}"` : ''}`, why ? `<em>${why}</em>` : ''); }).join('')}</div>`,
-  [['やめる', -1, 'ghost']], (b, close) => { b.querySelectorAll('[data-use]').forEach(btn => { btn.onclick = () => close(+btn.dataset.use); }); }, -1);
+  [['カードを捨てる', 'drop', 'ghost'], ['やめる', -1, 'ghost']], (b, close) => { b.querySelectorAll('[data-use]').forEach(btn => { btn.onclick = () => close(+btn.dataset.use); }); }, -1);
+}
+// いらないカードを捨てる（確かめてから）
+async function dropMenu(p) {
+  const k = await modal(mHead('カードを捨てる', '捨てるカードをえらぶ。捨てたカードはもどらない', '🗑', 'var(--murasaki)')
+    + `<div class="hand-grid">${p.cards.map((c, j) => cardFace(c, `data-k="${j}"`)).join('')}</div>`, [['やめる', -1]], (b, close) => b.querySelectorAll('[data-k]').forEach(x => { x.onclick = () => close(+x.dataset.k); }), -1);
+  if (k < 0) return;
+  const c = p.cards[k];
+  if (await modal(mHead(`${CARDS[c.id].name}を捨てる？`, CARDS[c.id].desc, cardIcon(c.id), 'var(--murasaki)'), [['やめる', false], ['捨てる', true, 'primary']], null, false) !== true) return;
+  p.cards.splice(k, 1); log(`🗑${pname(idx(p))}は${CARDS[c.id].name}を捨てた`); render();
 }
 async function humanTurn(p) {
   for (;;) {
@@ -478,7 +536,7 @@ async function humanTurn(p) {
     if (v === 'sell') { await sellMenu(p, false); continue; }
     if (v === 'list') { await propList(); continue; }
     if (v === 'assets') { await assetView(); continue; }
-    if (v === 'cards') { const k = await cardMenu(p); if (k >= 0 && await useCard(p, k)) return true; }
+    if (v === 'cards') { const k = await cardMenu(p); if (k === 'drop') { await dropMenu(p); continue; } if (k >= 0 && await useCard(p, k)) return true; }
   }
 }
 // カードを使う。移動したら true
@@ -548,11 +606,11 @@ async function land(p) {
   const n = nodes[p.pos], i = idx(p);
   render();
   if (n.type === 'plus') {
-    const m = slotAmount('plus');
+    const m = slotAmount('plus'); jingle('plus');
     await slot({ title: `プラス駅（${season()}）`, value: m, tone: 'plus', artHTML: art('evBlue', '💰') });
     p.money += m; board.fx(p.pos, '+' + fmt(m), 'plus'); log(`🟦${pname(i)}は${fmt(m)}もらった`);
   } else if (n.type === 'minus') {
-    const m = slotAmount('minus');
+    const m = slotAmount('minus'); jingle('minus');
     await slot({ title: `マイナス駅（${season()}）${season() === '冬' ? '・除雪費がかさむ' : ''}`, value: m, tone: 'minus', artHTML: art('evRed', '💸'), sign: '−' });
     p.money -= m; board.fx(p.pos, '-' + fmt(m), 'minus'); log(`🟥${pname(i)}は${fmt(m)}払った`);
   } else if (n.type === 'card') await giveCard(p, drawCard(n.lv));
@@ -574,7 +632,8 @@ async function land(p) {
 async function lottery(p) {
   const r = Math.random(); let acc = 0, prize = 0;
   for (const [pr, v] of RULE.LOTTERY) { acc += pr; if (r < acc) { prize = round10(v * yearMult(.2)); break; } }
-  if (!prize) { await cutin({ tone: 'card', artHTML: '🎰', title: '福引き所', body: 'はずれ…白い玉が出た' }); return; }
+  if (!prize) { jingle('miss'); await cutin({ tone: 'card', artHTML: '🎰', title: '福引き所', body: 'はずれ…白い玉が出た' }); return; }
+  jingle('lucky');
   await slot({ title: '福引き所 大当たり！', value: prize, tone: 'gold', artHTML: '🎰' });
   p.money += prize; board.fx(p.pos, '+' + fmt(prize), 'plus');
 }
@@ -588,10 +647,136 @@ async function duplicate(p) {
 }
 async function impHome(p) {
   const fee = Math.max(1000, round10(Math.max(0, p.money) * RULE.HOME_FEE));
-  p.money -= fee; board.fx(p.pos, '-' + fmt(fee), 'minus');
+  p.money -= fee; board.fx(p.pos, '-' + fmt(fee), 'minus'); SFX.lose();
   await cutin({ tone: 'storm', artHTML: art('impSly', '⛄'), title: 'ふぶき谷', body: `ふぶき小僧のすみかに迷いこんだ。${fmt(fee)}取られ、いらないカードを押し付けられた` });
   await giveCard(p, pick(['geta', 'shakuyo']), true);
   if (Math.random() < .5) await giveCard(p, pick(['geta', 'shakuyo']), true);
+}
+
+
+// ---------- 全画面の演出（目的地ルーレット・決算・年のはじめ・最終結果） ----------
+// タップか Enter で進む。人がいないときや早送りのときは自動で進む
+const autoStage = () => !hasHuman() || G.ff;
+function stageOpen(cls, html) { const s = $('#stage'); s.className = cls; s.innerHTML = html; s.hidden = false; s.onclick = null; return s; }
+function stageClose() { const s = $('#stage'); s.hidden = true; s.innerHTML = ''; s.onclick = null; G.stageKey = null; }
+// 次へ進む合図を待つ。ms があればその時間で自動で進む
+function stageWait(ms, tap = true) {
+  return new Promise(res => {
+    const s = $('#stage'); let t;
+    const go = () => { clearTimeout(t); s.onclick = null; G.stageKey = null; res(); };
+    if (tap) { s.onclick = go; G.stageKey = go; }
+    if (ms != null) t = setTimeout(go, ms * speedNow());
+  });
+}
+// 順に見せていく演出。途中でタップすると最後まで一気に進む
+function sequence() {
+  let skip = false, wake = null;
+  const s = $('#stage');
+  const hurry = () => { skip = true; wake?.(); };
+  s.onclick = hurry; G.stageKey = hurry;
+  return {
+    get skip() { return skip; },
+    pause(ms) { return skip ? Promise.resolve() : new Promise(r => { const t = setTimeout(r, ms * speedNow()); wake = () => { clearTimeout(t); r(); }; }); },
+    done() { s.onclick = null; G.stageKey = null; },
+  };
+}
+function countTo(el, from, to, ms, sq, sign = '') {
+  const t0 = performance.now(), dur = ms * speedNow();
+  const tick = now => {
+    const k = sq?.skip ? 1 : Math.min(1, (now - t0) / dur), e = 1 - (1 - k) ** 3;
+    el.textContent = sign + fmt(from + (to - from) * e);
+    if (k < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+// 舞い落ちる金箔（決算）・桜の花びら（新年度）・紙吹雪（優勝）
+const confetti = (kind, n = 36) => `<div class="fall ${kind}" aria-hidden="true">${Array.from({ length: n }, () =>
+  `<i style="left:${rnd(100)}%;animation-delay:${(Math.random() * 2.4).toFixed(2)}s;animation-duration:${(2.6 + Math.random() * 2.2).toFixed(2)}s;--r:${rnd(360)}deg;--s:${(.6 + Math.random() * .8).toFixed(2)}"></i>`).join('')}</div>`;
+// 金沢駅の鼓門と、もてなしドームの夕景（オリジナルの絵）
+const TSUZUMI = `<svg class="ks-scene" viewBox="0 0 800 450" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <defs><linearGradient id="ksSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2a55"/><stop offset=".55" stop-color="#a6455f"/><stop offset="1" stop-color="#f2b05e"/></linearGradient>
+  <linearGradient id="ksWood" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3a2416"/><stop offset=".5" stop-color="#6b4325"/><stop offset="1" stop-color="#3a2416"/></linearGradient></defs>
+  <rect width="800" height="450" fill="url(#ksSky)"/>
+  <circle cx="610" cy="250" r="70" fill="#ffd98a" opacity=".85"/>
+  <path d="M0 330 L140 250 L230 290 L330 200 L380 230 L470 190 L560 260 L700 230 L800 280 V450 H0Z" fill="#33305a" opacity=".7"/>
+  <path d="M305 222 L330 200 L355 222 L342 217 L330 226 L318 217Z" fill="#f4f1ea" opacity=".9"/>
+  <g fill="none" stroke="#cfe3ff" stroke-opacity=".55" stroke-width="3">
+    ${Array.from({ length: 9 }, (_, k) => `<path d="M${120 + k * 70} 330 Q${400} ${150 + Math.abs(k - 4) * 22} ${680 - k * 70} 330"/>`).join('')}
+  </g>
+  <rect x="0" y="330" width="800" height="120" fill="#1c1a30"/>
+  <g transform="translate(400 330)">
+    <path d="M-150 0 L-128 -190 L-92 -190 L-70 0Z" fill="url(#ksWood)"/>
+    <path d="M150 0 L128 -190 L92 -190 L70 0Z" fill="url(#ksWood)"/>
+    <g stroke="#1d120a" stroke-width="4" opacity=".55">${Array.from({ length: 9 }, (_, k) => `<line x1="${-146 + k * 2.6}" y1="${-k * 21}" x2="${-74 - k * 2.4}" y2="${-k * 21 - 18}"/><line x1="${146 - k * 2.6}" y1="${-k * 21}" x2="${74 + k * 2.4}" y2="${-k * 21 - 18}"/>`).join('')}</g>
+    <path d="M-190 -206 L190 -206 L176 -186 L-176 -186Z" fill="#2a1a10"/>
+    <rect x="-196" y="-214" width="392" height="10" rx="3" fill="#4a2e1a"/>
+  </g>
+  <rect x="0" y="420" width="800" height="30" fill="#0f0e1d"/>
+</svg>`;
+
+// ---------- 目的地ルーレット（駅の発車標のように駅名がめくれる） ----------
+async function destRoulette(first) {
+  const cands = G.cands, n = cands.length, dest = G.dest, p = G.players[G.cur];
+  const stopper = first ? G.players.find(q => !q.cpu) : (!p.cpu ? p : null);
+  const auto = !stopper || G.ff;
+  G.picking = true; render(); Audio.bgm('roulette');
+  const s = stageOpen('roulette', `<div class="rl-board">
+      <div class="rl-head"><span class="rl-tag">${first ? '最初の目的地' : '次の目的地'}</span><span>${esc(nodes[G.from].name)}から ${RULE.DEST_RANGE[0]}〜${RULE.DEST_RANGE[1]}マスの駅</span></div>
+      <div class="rl-flap"><div class="rl-name">？？？</div><div class="rl-sub">&nbsp;</div></div>
+      <ul class="rl-lamps">${cands.map((id, k) => `<li data-k="${k}">${esc(nodes[id].name)}</li>`).join('')}</ul>
+      <div class="rl-foot">${auto ? `<p class="rl-auto">ルーレットを回している…</p>` : `<button class="primary big rl-stop">ストップ！<small>${esc(stopper.name)}がとめる（Space・Enter）</small></button>`}</div>
+    </div>`);
+  const flap = s.querySelector('.rl-flap'), nameEl = s.querySelector('.rl-name'), subEl = s.querySelector('.rl-sub'), lamps = [...s.querySelectorAll('.rl-lamps li')];
+  let k = rnd(n);
+  const show = j => {
+    const id = cands[j], nd = nodes[id];
+    nameEl.textContent = nd.name; subEl.textContent = `${nd.kana}・${nd.city}`;
+    lamps.forEach((l, x) => l.classList.toggle('on', x === j));
+    flap.classList.remove('flip'); void flap.offsetWidth; flap.classList.add('flip');
+    SFX.flap();
+  };
+  // とめるまで回る
+  let stop = false;
+  const press = () => { stop = true; };
+  if (auto) setTimeout(press, (first ? 1900 : 1500) * speedNow());
+  else { s.querySelector('.rl-stop').onclick = press; G.stageKey = press; }
+  while (!stop) { k = (k + 1) % n; show(k); await sleep(Math.max(35, 70 * speedNow())); }
+  G.stageKey = null;
+  const btn = s.querySelector('.rl-stop'); if (btn) { btn.disabled = true; btn.firstChild.textContent = 'とまるよ…'; }
+  // 目的地でとまるように、少しずつ遅くする（最低8コマは回る）
+  const target = cands.indexOf(dest);
+  let left = ((target - k) % n + n) % n; if (left < 8) left += n;
+  for (let j = 1; j <= left; j++) {
+    k = (k + 1) % n; show(k);
+    await sleep(Math.max(30, (60 + 420 * (j / left) ** 3) * speedNow()));
+  }
+  // 決まった！
+  s.classList.add('landed'); Audio.bgm(null); jingle('dest');
+  const lm = ART['lm:' + nodes[dest].name];
+  s.querySelector('.rl-foot').innerHTML = `<div class="rl-result">${lm ? `<img src="${lm}" alt="">` : '<span class="rl-flag">🚩</span>'}
+    <div><b>${esc(nodes[dest].name)}駅</b><span>${esc(nodes[G.from].name)}から ${distFrom(G.from)[dest]}マス</span><span class="rl-bonus">援助金 ${fmt(G.bonus)}</span></div></div>
+    <p class="stage-next">${auto ? '' : 'タップで地図へ'}</p>`;
+  log(`🚩${first ? '最初の' : '次の'}目的地は ${nodes[dest].name}（援助金 ${fmt(G.bonus)}）`);
+  await stageWait(auto ? 1600 : 3200);
+  G.picking = false;
+  stageClose();
+}
+// 出発式：プレイヤーの列車が並んで、金沢駅から出発
+async function opening() {
+  stageOpen('opening', TSUZUMI + `<div class="op-body"><p class="op-kicker">いしかわ鉄道すごろく</p><h2>出発式</h2>
+    <ul class="op-lineup">${G.players.map((p, i) => `<li style="--pc:${p.color};animation-delay:${.25 + i * .18}s">${avatar(i, 56)}<b>${esc(p.name)}</b><small>${p.cpu ? 'CPU' : 'プレイヤー'}</small></li>`).join('')}</ul>
+    <p class="op-from">${esc(RULE.START_STATION)}駅から ${G.years}年間の旅。資本金 ${fmt(RULE.START_MONEY)}</p><p class="stage-next">タップで目的地を決める</p></div>`);
+  Audio.bgm(null); jingle('opening');
+  await stageWait(autoStage() ? 1800 : 4200);
+  stageClose();
+}
+// 新しい年のはじまり（4月）
+async function newYearScene() {
+  board.setSeason('春'); Audio.bgm(null); jingle('newyear');
+  stageOpen('newyear', confetti('petal', 30) + `<div class="ny-body"><p>新年度</p><h2>${G.year}<small>年目</small></h2><p class="ny-sub">${G.year === G.years ? '最後の年！ 3月の決算で順位が決まる' : `のこり ${G.years - G.year + 1}年`}</p></div>`);
+  log(`🌸 ${G.year}年目スタート`);
+  await stageWait(autoStage() ? 1100 : 1800);
+  stageClose(); fieldMusic();
 }
 
 // ---------- 目的地 ----------
@@ -599,22 +784,24 @@ function newDest() {
   G.from = G.dest >= 0 ? G.dest : byName[RULE.START_STATION];
   const [lo, hi] = RULE.DEST_RANGE;
   const df = distFrom(G.from), far = STATION_IDS.filter(s => s !== G.from && df[s] >= lo && df[s] <= hi);
-  G.dest = pick(far.length ? far : STATION_IDS.filter(s => s !== G.from));
+  const pool = far.length ? far : STATION_IDS.filter(s => s !== G.from);
+  G.dest = pick(pool);
+  // ルーレットに並べる駅（目的地をふくむ最大16駅、北から南の順）
+  G.cands = [G.dest, ...pool.filter(s => s !== G.dest).sort(() => Math.random() - .5).slice(0, 15)].sort((a, b) => nodes[a].gy - nodes[b].gy);
   G.dist = distFrom(G.dest);
   const { base, perStep, yearRate } = RULE.BONUS;
   G.bonus = round10((base + perStep * df[G.dest]) * yearMult(yearRate));
-  board.setDest(G.dest);
 }
 async function announceDest(first) {
-  board.focusNode(G.dest, 16); render();
-  await wait(700);
-  await cutin({ tone: 'red', artHTML: art('lm:' + nodes[G.dest].name, '🚩'), title: `${first ? '最初の' : '次の'}目的地は ${nodes[G.dest].name}`, body: `援助金は ${fmt(G.bonus)}` });
+  await destRoulette(first);
+  board.setDest(G.dest); board.focusNode(G.dest, 16); render(); fieldMusic();
+  await wait(1100);
   if (G.follow) board.track(G.cur, TD());
 }
 async function arrive(p) {
   const i = idx(p), reached = G.dest;
   if (p.money < 0 && RULE.DEBT_ON_ARRIVAL === 'wipe') { log(`📜${pname(i)}の借金 ${fmt(-p.money)} は帳消しになった`); p.money = 0; }
-  SFX.fanfare();
+  jingle('goal');
   await cutin({ tone: 'gold', artHTML: art('evGoal', '🎉'), title: `${nodes[reached].name}駅に一番乗り！`, body: `${plain(i)}が援助金を受け取る` });
   await slot({ title: '援助金', value: G.bonus, tone: 'gold', artHTML: art('evGoal', '🎉') });
   p.money += G.bonus; render();
@@ -624,7 +811,7 @@ async function arrive(p) {
   const to = pick(others.filter(j => dd[G.players[j].pos] === far));
   const was = G.imp;
   G.imp = to; if (was !== to) G.impAge = 0;
-  render(); board.focusNode(G.players[to].pos, TD()); SFX.snow();
+  render(); board.focusNode(G.players[to].pos, TD()); jingle('impAppear');
   await wait(500);
   await cutin({ tone: 'snow', artHTML: art('impSly', '⛄'), title: was === to ? 'ふぶき小僧は離れない' : 'ふぶき小僧があらわれた！', body: `目的地からいちばん遠い ${plain(to)} に付いた` });
   newDest();
@@ -635,9 +822,9 @@ async function arrive(p) {
 async function sellMenu(p, forced) {
   await modal('', forced ? [] : [['閉じる', 'x', 'primary']], (body, close) => {
     const draw = () => {
-      const list = mine(idx(p)).sort((a, b) => a.price * a.rate - b.price * b.rate);
+      const list = mine(idx(p)).filter(q => !forced || q.cat !== SAFE_CAT).sort((a, b) => a.price * a.rate - b.price * b.rate);
       if (!list.length || (forced && p.money >= 0)) { if (forced && p.money >= 0) toast('不足分を埋めた'); return close('done'); }
-      body.innerHTML = mHead(forced ? 'お金が足りない' : '物件を売る', forced ? `足りない分を物件の売却で埋める（売値は買値の${RULE.SELL_RATE * 10}割）。物件がなくなったら残りは借金` : `売値は買値の${RULE.SELL_RATE * 10}割。売ると収益は入らなくなる`, art('evDebt', '💸'), forced ? 'var(--murasaki)' : 'var(--odo)')
+      body.innerHTML = mHead(forced ? 'お金が足りない' : '物件を売る', forced ? `足りない分を物件の売却で埋める（売値は買値の${RULE.SELL_RATE * 10}割）。${SAFE_CAT}の物件は売らなくてよい。売れる物件がなくなったら残りは借金` : `売値は買値の${RULE.SELL_RATE * 10}割。売ると収益は入らなくなる`, art('evDebt', '💸'), forced ? 'var(--murasaki)' : 'var(--odo)')
         + `<div class="wallet"><span>所持金</span><strong class="${p.money < 0 ? 'debt' : ''}">${fmt(p.money)}</strong>${forced ? `<span class="debt">あと ${fmt(-p.money)}</span>` : ''}</div>`
         + `<ul class="props">${list.map((q, k) => `<li class="prop"><div><div class="pn">${catChip(q.cat)}${nodes[q.st].name}・${q.name}</div>
           <div class="pm">買値 ${fmt(q.price)}・年収益 ${fmt(q.price * q.rate / 100)}</div></div>
@@ -647,12 +834,13 @@ async function sellMenu(p, forced) {
     draw();
   }, forced ? undefined : 'x');
 }
+const SAFE_CAT = '農林'; // 本家と同じく、農林の物件は借金でも手放さなくてよい
 async function shortfall(p) {
   if (p.money >= 0) return;
   const i = idx(p);
-  if (mine(i).length) {
+  if (mine(i).some(q => q.cat !== SAFE_CAT)) {
     if (p.cpu) {
-      const list = mine(i).sort((a, b) => a.price * a.rate - b.price * b.rate);
+      const list = mine(i).filter(q => q.cat !== SAFE_CAT).sort((a, b) => a.price * a.rate - b.price * b.rate);
       while (p.money < 0 && list.length) { const q = list.shift(); sellProp(p, q); board.fx(q.st, '売却', 'minus'); }
       render(); await wait(400);
     } else await sellMenu(p, true);
@@ -712,7 +900,7 @@ async function mischief(p) {
 
 // ---------- 月のはじめ：季節のイベントと、ふぶき小僧の変身 ----------
 async function monthStart() {
-  board.setSeason(season());
+  board.setSeason(season()); fieldMusic();
   const ev = EVENTS[G.month];
   if (ev) {
     let lines = [];
@@ -724,13 +912,13 @@ async function monthStart() {
         if (sum > 0) { p.money += sum; lines.push(`${plain(i)} +${fmt(sum)}`); }
       });
     }
-    render();
+    render(); jingle('event');
     await cutin({ tone: ev.snow ? 'snow' : 'gold', artHTML: art(ev.art, '🎐'), title: `${G.month}月　${ev.title}`, body: ev.body + (ev.cats ? `<br>${lines.join('　') || '対象の物件を持っている人はいなかった'}` : ''), ms: 2300 });
   }
   if (G.imp >= 0) {
     G.impAge++;
     if (G.impLv === 0 && G.impAge >= RULE.IMP.evolveAfter && Math.random() < RULE.IMP.evolveP) {
-      G.impLv = 1; G.impStrong = RULE.IMP.strongMonths; render(); SFX.lose();
+      G.impLv = 1; G.impStrong = RULE.IMP.strongMonths; render(); jingle('storm');
       await cutin({ tone: 'storm', artHTML: art('impSly', '⛄'), title: 'ふぶき小僧が大ふぶきに変身！', body: `${plain(G.imp)}に付いたまま、いたずらが強くなった` });
     } else if (G.impLv === 1 && --G.impStrong <= 0) {
       G.impLv = 0; G.impAge = 0; render();
@@ -742,19 +930,52 @@ function snowbound(p) { return season() === '冬' && snowZone(nodes[p.pos]) && M
 
 // ---------- 決算・資産・物件一覧 ----------
 async function settle() {
-  const gains = G.players.map((p, i) => income(i));
+  const gains = G.players.map((p, i) => income(i)), before = G.players.map(p => p.money);
+  const info = G.players.map((_, i) => { const sts = [...new Set(mine(i).map(q => q.st))]; return { n: mine(i).length, mono: sts.filter(st => propsAt[st].every(q => q.owner === i)).length }; });
+  const prevRank = G.rankHist?.at(-1);
   board.setSeason('春');
-  SFX.fanfare();
-  const html = mHead(`${G.year}年目の決算`, `物件の収益（価格×収益率）が入る。独占している駅は${RULE.MONO_MULT}倍`, art('evSettle', '📊'), 'var(--kin)')
-    + `<ul class="settle">${G.players.map((p, i) => `<li style="--pc:${p.color}">${avatar(i, 36)}<span class="nm">${esc(p.name)}</span>
-      <span class="inc">+<b data-inc="${i}">${fmt(0)}</b></span><span class="tot">所持金 <b data-tot="${i}">${fmt(p.money)}</b></span></li>`).join('')}</ul>`;
-  const before = G.players.map(p => p.money);
+  // 1. 決算の扉絵：鼓門の夕景に金箔が舞う
+  Audio.bgm('kessan'); SFX.cymbal();
+  stageOpen('kessan', TSUZUMI + confetti('gold', 42) + `<div class="ks-title"><small>${G.year}年目</small><b>決算</b><span>3月末　年度の締め</span></div>`);
+  await stageWait(autoStage() ? 1300 : 2600);
+  // 2. 収益の発表（ひとりずつ）
   G.players.forEach((p, i) => { p.money += gains[i]; });
   log(`📊${G.year}年目の決算：` + G.players.map((_, i) => `${pname(i)} +${fmt(gains[i])}`).join('、'));
-  const anim = body => G.players.forEach((p, i) => { countUp(body.querySelector(`[data-inc="${i}"]`), 0, gains[i], 1400); countUp(body.querySelector(`[data-tot="${i}"]`), before[i], p.money, 1400); });
-  const auto = !hasHuman() || G.ff;
-  await modal(html, [[auto ? '次へ' : '資産をくらべる', 0, 'primary']], (body, close) => { anim(body); if (auto) setTimeout(() => close(0), 1800 * speedNow()); }, 0);
-  if (hasHuman() && !G.ff) await assetView(`${G.year}年目の資産くらべ`);
+  stageOpen('ks-board', confetti('gold', 16) + `<div class="ks-panel"><h2><small>${G.year}年目</small>収益の発表</h2>
+    <p class="ks-note">物件の収益（価格×収益率）が入る。独占している駅は${RULE.MONO_MULT}倍</p>
+    <ul class="ks-rows">${G.players.map((p, i) => `<li style="--pc:${p.color}" data-row="${i}">${avatar(i, 44)}<div class="ks-who"><b>${esc(p.name)}</b>
+      <small>物件 ${info[i].n}件${info[i].mono ? `・独占 ${info[i].mono}駅` : ''}</small></div>
+      <div class="ks-inc" data-inc="${i}">+${fmt(0)}</div><div class="ks-tot">所持金 <span data-tot="${i}">${fmt(before[i])}</span></div></li>`).join('')}</ul>
+    <p class="stage-next" hidden>タップで順位の発表へ</p></div>`);
+  let sq = sequence();
+  for (let i = 0; i < G.players.length; i++) {
+    const row = $(`#stage [data-row="${i}"]`); row.classList.add('show');
+    await sq.pause(250);
+    countTo($(`#stage [data-inc="${i}"]`), 0, gains[i], 900, sq, '+'); countTo($(`#stage [data-tot="${i}"]`), before[i], G.players[i].money, 900, sq);
+    if (!sq.skip) SFX.coin();
+    await sq.pause(1000);
+    if (gains[i] === Math.max(...gains) && gains[i] > 0) row.classList.add('top');
+  }
+  sq.done(); $('#stage .stage-next').hidden = autoStage();
+  await stageWait(autoStage() ? 1200 : null);
+  // 3. 総資産の順位発表（下の順位から）
+  const order = G.players.map((_, i) => i).sort((a, b) => assets(b) - assets(a)), max = Math.max(1, ...order.map(i => Math.max(0, assets(i))));
+  G.rankHist = [...(G.rankHist || []), order];
+  const move = i => { if (!prevRank) return ''; const d = prevRank.indexOf(i) - order.indexOf(i); return d > 0 ? `<em class="up">▲${d}</em>` : d < 0 ? `<em class="down">▼${-d}</em>` : '<em class="keep">→</em>'; };
+  stageOpen('ks-board', `<div class="ks-panel"><h2><small>${G.year}年目</small>総資産の順位</h2>
+    <ol class="ks-rank">${order.map((i, r) => { const p = G.players[i], a = assets(i); return `<li style="--pc:${p.color}" data-rank="${r}"><span class="ks-no">${r + 1}<small>位</small></span>${avatar(i, 40)}
+      <div class="ks-bar"><b>${esc(p.name)}${move(i)}</b><span class="track"><i style="--w:${Math.max(0, a) / max * 100}%"></i></span></div><span class="ks-val">${fmt(a)}</span></li>`; }).join('')}</ol>
+    <div class="ks-chart" hidden><h3>総資産の移り変わり</h3>${chartSVG()}</div>
+    <p class="stage-next" hidden>${G.year >= G.years ? 'タップで最終結果へ' : 'タップで次の年へ'}</p></div>`);
+  sq = sequence();
+  for (let r = order.length - 1; r >= 0; r--) {
+    await sq.pause(r === 0 ? 900 : 550);
+    $(`#stage [data-rank="${r}"]`).classList.add('show');
+    if (!sq.skip) r === 0 ? jingle('lucky') : SFX.pop();
+  }
+  sq.done(); $('#stage .ks-chart').hidden = false; $('#stage .stage-next').hidden = autoStage();
+  await stageWait(autoStage() ? 1400 : null);
+  stageClose();
   // カード駅が上位に変わる
   let up = 0;
   nodes.forEach(n => { if (n.type === 'card' && n.lv < 2 && Math.random() < RULE.CARD_UPGRADE_P) { n.lv++; up++; } });
@@ -780,6 +1001,58 @@ function assetView(title = '資産くらべ') {
       <h3>総資産の移り変わり</h3>${chartSVG()}`;
   return modal(html, [['閉じる', 0, 'primary']], null, 0);
 }
+// 会社情報（本家の「会社情報」：総資産・持ち金・物件数・物件一覧）
+function companyView(i) {
+  const p = G.players[i], my = mine(i), order = G.players.map((_, k) => k).sort((a, b) => assets(b) - assets(a));
+  const sts = [...new Set(my.map(q => q.st))].sort((a, b) => nodes[a].gy - nodes[b].gy);
+  const monoN = sts.filter(st => propsAt[st].every(q => q.owner === i)).length;
+  const rows = sts.map(st => { const ps = propsAt[st], hold = ps.filter(q => q.owner === i), mono = hold.length === ps.length;
+    const inc = hold.reduce((a, q) => a + q.price * q.rate / 100, 0) * (mono ? RULE.MONO_MULT : 1);
+    return `<tr><th>${nodes[st].name}${mono ? ' <span class="mono-tag">独占</span>' : ''}</th><td>${hold.map(q => catChip(q.cat) + q.name).join('<br>')}</td><td class="r">${hold.length}/${ps.length}</td><td class="r">${fmt(inc)}</td></tr>`; }).join('');
+  const tabs = `<div class="seg small">${G.players.map((q, k) => `<button role="radio" aria-checked="${k === i}" data-co="${k}">${esc(q.name)}</button>`).join('')}</div>`;
+  const html = mHead(`${esc(p.name)}の会社情報`, `${order.indexOf(i) + 1}位・いま ${sqName(nodes[p.pos])}・目的地まで ${G.dist[p.pos]}マス`, avatar(i, 64), p.color)
+    + tabs + `<dl class="co-stats"><div><dt>総資産</dt><dd>${fmt(assets(i))}</dd></div><div><dt>持ち金</dt><dd class="${p.money < 0 ? 'debt' : ''}">${fmt(p.money)}</dd></div>
+      <div><dt>物件</dt><dd>${my.length}件・${fmt(assets(i) - p.money)}</dd></div><div><dt>独占</dt><dd>${monoN}駅</dd></div>
+      <div><dt>次の決算の収益</dt><dd>${fmt(income(i))}</dd></div><div><dt>カード</dt><dd>${p.cards.length}/${RULE.MAX_CARDS}枚</dd></div></dl>`
+    + (p.cards.length ? `<p class="co-cards">${p.cards.map(c => esc(CARDS[c.id].name) + fuelPips(c)).join('・')}</p>` : '')
+    + `<h3>持っている物件</h3>` + (rows ? `<table class="plist"><thead><tr><th>駅</th><th>物件</th><th>件数</th><th>年収益</th></tr></thead><tbody>${rows}</tbody></table>` : '<p>まだ物件を持っていない</p>');
+  return modal(html, [['位置を見る', 'pos'], ['閉じる', 0, 'primary']], (b, close) => b.querySelectorAll('[data-co]').forEach(x => { x.onclick = () => close('co' + x.dataset.co); }), 0)
+    .then(v => { if (v === 'pos') board.focusNode(p.pos, TD()); else if (String(v).startsWith('co')) return companyView(+String(v).slice(2)); });
+}
+// 音の設定（BGM と効果音を別々に。動かすとその場で聞ける）
+const VOLS = [['off', 0], ['小', .3], ['中', .6], ['大', 1]];
+function soundHTML() {
+  const c = Audio.conf, near = v => VOLS.reduce((b, x) => Math.abs(x[1] - v) < Math.abs(b[1] - v) ? x : b)[1];
+  return `<h3>音</h3><div class="seg" data-snd="on">${[['出す', true], ['消す', false]].map(([l, v]) => `<button role="radio" aria-checked="${v === c.on}" data-v="${v}">${l}</button>`).join('')}</div>
+    <div class="vol-row"><span>BGM・ジングル</span><div class="seg small" data-snd="bgm">${VOLS.map(([l, v]) => `<button role="radio" aria-checked="${v === near(c.bgm)}" data-v="${v}">${l === 'off' ? 'なし' : l}</button>`).join('')}</div></div>
+    <div class="vol-row"><span>効果音</span><div class="seg small" data-snd="sfx">${VOLS.map(([l, v]) => `<button role="radio" aria-checked="${v === near(c.sfx)}" data-v="${v}">${l === 'off' ? 'なし' : l}</button>`).join('')}</div></div>`;
+}
+function bindSound(b) {
+  b.querySelectorAll('[data-snd] button').forEach(x => { x.onclick = () => {
+    const k = x.parentElement.dataset.snd, v = k === 'on' ? x.dataset.v === 'true' : +x.dataset.v;
+    x.parentElement.querySelectorAll('button').forEach(y => y.setAttribute('aria-checked', y === x));
+    Audio.set(k, v); if (k === 'sfx' || k === 'on') SFX.coin();
+    document.querySelectorAll('#snd, #sndTitle').forEach(btn => setPressed(btn, Audio.conf.on));
+  }; });
+}
+// ゲーム中の設定（本家の「設定を変える」：スピード・終了年数・音）
+function settingsView() {
+  let sp = SPEED, yr = G.years;
+  const opts = [['ゆっくり', 1.4], ['ふつう', 1], ['はやい', 0.55], ['さいそく', 0.25]], yrs = [1, 3, 5, 10, 20].filter(y => y >= G.year);
+  return modal(mHead('設定', 'ゲームの途中でも変えられる', '⚙', 'var(--kon)')
+    + `<h3>演出のスピード</h3><div class="seg" id="cfgSp">${opts.map(([l, v]) => `<button role="radio" aria-checked="${v === sp}" data-sp="${v}">${l}</button>`).join('')}</div>
+      <h3>終了年数（いま${G.year}年目）</h3><div class="seg" id="cfgYr">${yrs.map(y => `<button role="radio" aria-checked="${y === yr}" data-yr="${y}">${y}年</button>`).join('')}</div>
+      ${soundHTML()}<p class="vol-note">音はえらぶとすぐ変わる（「やめる」でももどらない）</p>`,
+  [['やめる', false], ['変える', true, 'primary']], b => {
+    bindSound(b);
+    b.querySelectorAll('[data-sp]').forEach(x => { x.onclick = () => { sp = +x.dataset.sp; b.querySelectorAll('[data-sp]').forEach(y => y.setAttribute('aria-checked', y === x)); }; });
+    b.querySelectorAll('[data-yr]').forEach(x => { x.onclick = () => { yr = +x.dataset.yr; b.querySelectorAll('[data-yr]').forEach(y => y.setAttribute('aria-checked', y === x)); }; });
+  }, false).then(ok => {
+    if (!ok) return;
+    SPEED = sp; cfg.speed = sp; if (yr !== G.years) { G.years = yr; log(`⚙終了年数を${yr}年に変えた`); }
+    store.set('setup', cfg); render(); toast('設定を変えた');
+  });
+}
 function propList() {
   let filter = 'all';
   return modal('', [['閉じる', 0, 'primary']], body => {
@@ -803,13 +1076,33 @@ function propList() {
 }
 async function finish() {
   const rank = G.players.map((_, i) => i).sort((a, b) => assets(b) - assets(a));
-  SFX.fanfare();
+  G.finished = true; store.set('save', null); Audio.bgm('final');
+  // 最終結果の発表：下の順位からひとりずつ、総資産が回って止まる
+  stageOpen('final', `<div class="fn-panel"><p class="fn-kicker">${G.years}年間の旅が終わった</p><h2>最終結果の発表</h2>
+    <ol class="fn-list">${rank.map((i, r) => `<li style="--pc:${G.players[i].color}" data-fn="${r}"><span class="fn-no">${r + 1}<small>位</small></span>${avatar(i, 52)}
+      <b>${esc(G.players[i].name)}</b><span class="fn-val" data-v="${r}">？？？</span></li>`).join('')}</ol><p class="stage-next" hidden>タップで表彰式へ</p></div>`);
+  const sq = sequence();
+  await sq.pause(900);
+  for (let r = rank.length - 1; r >= 0; r--) {
+    const li = $(`#stage [data-fn="${r}"]`), v = li.querySelector('.fn-val');
+    li.classList.add('show');
+    if (!sq.skip) {   // ドラムロール
+      const t0 = performance.now();
+      while (performance.now() - t0 < (r === 0 ? 1600 : 900) * speedNow() && !sq.skip) { v.textContent = fmt(round10(Math.random() * assets(rank[0]) * 1.2)); SFX.roll(); await sleep(60); }
+    }
+    v.textContent = fmt(assets(rank[r]));
+    if (r === 0) { li.classList.add('win'); $('#stage').insertAdjacentHTML('afterbegin', confetti('paper', 60)); SFX.cymbal(); jingle('win'); }
+    else if (!sq.skip) { SFX.cymbal(); }
+    await sq.pause(r === 1 ? 900 : 500);
+  }
+  sq.done(); $('#stage .stage-next').hidden = autoStage();
+  await stageWait(autoStage() ? 2500 : null);
+  stageClose();
   const pod = [rank[1], rank[0], rank[2]].map(i => i === undefined ? '' : `<div class="stand">${avatar(i, 56)}<div class="nm">${esc(G.players[i].name)}</div>
     <small>${fmt(assets(i))}</small><div class="blk" style="background:${G.players[i].color};height:${[70, 110, 50][[rank[1], rank[0], rank[2]].indexOf(i)]}px">${rank.indexOf(i) + 1}</div></div>`).join('');
   const rest = rank.slice(3).map(i => `<p>4位 ${pname(i)} ${fmt(assets(i))}</p>`).join('');
   const html = mHead('ゲーム終了', `${G.years}年目の決算が終わった。総資産で一番の ${esc(G.players[rank[0]].name)} の優勝！`, art('evMono', '🏆'), 'var(--kin)')
     + `<div class="podium">${pod}</div>${rest}<h3>総資産の移り変わり</h3>${chartSVG()}`;
-  G.finished = true;
   const v = await modal(html, [['盤面を見る', 'map', 'ghost'], ['もう一度あそぶ', 'again', 'primary']]);
   if (v === 'again') return location.reload();
   dock(`<div class="dock-head"><span class="who">ゲーム終了 — 優勝 ${esc(G.players[rank[0]].name)}</span></div><div class="main-row"><button class="primary main" id="again">もう一度あそぶ</button></div><div class="sub-row"><button class="ghost" id="res">結果を見る</button></div>`);
@@ -820,11 +1113,11 @@ async function finish() {
 // ---------- 1手番・1か月・1年の流れ ----------
 async function turn(p) {
   const i = idx(p);
-  render(); board.setCurrent(i); if (G.follow) board.track(i, TD());
+  render(); board.setCurrent(i); if (G.follow) board.track(i, TD()); fieldMusic();
   log(`── ${G.month}月 ${pname(i)}の番 ──`);
   if (G.players.filter(q => !q.cpu).length > 1 && !p.cpu) toast(`${esc(p.name)}の番`);
   if (snowbound(p)) {
-    SFX.snow();
+    SFX.wind();
     await cutin({ tone: 'snow', artHTML: art('evRed', '❄'), title: '豪雪で列車が動かない', body: `${plain(i)}は今月は進めない` });
   } else {
     if (p.cpu) await cpuTurn(p); else await humanTurn(p);
@@ -835,9 +1128,15 @@ async function turn(p) {
   if (p.fx.slow > 0) p.fx.slow--;
   if (p.fx.low > 0) p.fx.low--;
 }
+// オートセーブ（本家と同じく毎月）。月のはじめの状態を保存し、つづきはその月から
+const SAVE_KEYS = ['cands', 'rankHist', 'cur', 'year', 'month', 'years', 'dest', 'from', 'bonus', 'imp', 'impLv', 'impAge', 'impStrong', 'hist', 'cpuLv'];
+function autosave() {
+  store.set('save', { v: 1, at: Date.now(), speed: SPEED, g: Object.fromEntries(SAVE_KEYS.map(k => [k, G[k]])),
+    players: G.players.map(({ shown, ...p }) => p), owners: props.map(q => q.owner), cardLv: nodes.map(n => n.type === 'card' ? n.lv : 0) });
+}
 async function loop() {
   for (;;) {
-    if (G.cur === 0) await monthStart();
+    if (G.cur === 0) { autosave(); await monthStart(); }
     await turn(G.players[G.cur]);
     if (++G.cur < G.players.length) continue;
     G.cur = 0;
@@ -846,7 +1145,7 @@ async function loop() {
       dock('');
       await settle();
       if (++G.year > G.years) return finish();
-      toast(`🌸 ${G.year}年目スタート`);
+      G.month = 4; await newYearScene(); continue;
     }
     G.month = G.month % 12 + 1;
   }
@@ -856,6 +1155,7 @@ async function loop() {
 document.addEventListener('keydown', e => {
   if (e.target.matches('input, select, textarea')) return;
   if (!$('#modal').hidden) { if (e.key === 'Escape') G.modalEsc?.(); return; }
+  if (!$('#stage').hidden && (e.key === 'Enter' || e.code === 'Space')) { e.preventDefault(); G.stageKey?.(); return; }
   for (const id of ['#cutin', '#slot']) if (!$(id).hidden && (e.key === 'Enter' || e.code === 'Space')) { e.preventDefault(); $(id).click(); return; }
   if (e.target.matches('button') && (e.key === 'Enter' || e.code === 'Space') && !G.choosing) return;
   G.onKey?.(e);
@@ -868,15 +1168,19 @@ function bindTools() {
   $('#zFit').onclick = () => board.fitAll();
   $('#follow').onclick = () => { G.follow = !G.follow; setPressed($('#follow'), G.follow); if (G.follow) board.track(G.cur, TD()); };
   $('#ff').onclick = () => { G.ff = !G.ff; setPressed($('#ff'), G.ff); };
+  $('#yen').onclick = () => { G.yen = !G.yen; setPressed($('#yen'), G.yen); buyMarks(); if (G.yen) toast(`￥＝${esc(viewer().name)}が買える物件のある駅。回る￥は全部買えば独占`); };
+  // ほかの画面（買い物など）を開いているときは重ねない
+  $('#co').onclick = () => { if ($('#modal').hidden) companyView(idx(viewer())); };
+  $('#cfg').onclick = () => { if ($('#modal').hidden) settingsView(); };
   const q = $('#quality');
   const showQ = () => { q.textContent = '画質' + QNAMES[board.quality()]; };
   q.onclick = () => { board.setQuality({ high: 'mid', mid: 'low', low: 'high' }[board.quality()]); store.set('quality', board.quality()); showQ(); };
   showQ();
-  setPressed($('#snd'), Sound.on);
-  $('#snd').onclick = () => { Sound.on = !Sound.on; store.set('sound', Sound.on); setPressed($('#snd'), Sound.on); };
+  setPressed($('#snd'), Audio.conf.on);
+  $('#snd').onclick = () => { Audio.set('on', !Audio.conf.on); setPressed($('#snd'), Audio.conf.on); toast(Audio.conf.on ? '♪ 音を出す' : '音を消した'); };
   $('#help').onclick = () => modal(mHead('あそびかた', 'いしかわ鉄道すごろく', '📖', 'var(--kusa)') + `<div class="rules">${$('#rulesTpl').innerHTML}</div>`, [['閉じる', 0, 'primary']], null, 0);
   $('#destBox').onclick = () => board.focusNode(G.dest, 16);
-  $('#players').onclick = e => { const b = e.target.closest('.pl'); if (b) board.focusNode(G.players[b.dataset.i].pos, TD()); };
+  $('#players').onclick = e => { const b = e.target.closest('.pl'); if (b && $('#modal').hidden) companyView(+b.dataset.i); };
   $('#feedToggle').onclick = () => { const o = $('#feed').classList.toggle('open'); $('#feedToggle').setAttribute('aria-expanded', o); };
 }
 // 遅い端末では自動で画質を下げる
@@ -901,6 +1205,9 @@ function seg(box, opts, val, onChange) {
 }
 function setupScreen() {
   if (ART.title) $('#heroArt').innerHTML = img('title');
+  Audio.bgm('title');   // 最初にどこかを押したときに鳴りはじめる
+  setPressed($('#sndTitle'), Audio.conf.on);
+  $('#sndTitle').onclick = () => { Audio.set('on', !Audio.conf.on); setPressed($('#sndTitle'), Audio.conf.on); };
   $('#rulesSetup').innerHTML = $('#rulesTpl').innerHTML;
   $('#slots').innerHTML = cfg.slots.map(([n], i) => `<div class="slot" data-i="${i}">
     <span class="ava" style="background:${COLORS[i]}">${img('train' + i) || i + 1}</span>
@@ -914,6 +1221,28 @@ function setupScreen() {
   seg($('#cpuLv'), [['よわい', 0], ['ふつう', 1], ['つよい', 2]], cfg.cpuLv, v => { cfg.cpuLv = v; });
   seg($('#speed'), [['ゆっくり', 1.4], ['ふつう', 1], ['はやい', 0.55], ['さいそく', 0.25]], cfg.speed, v => { cfg.speed = v; });
   $('#start').onclick = start;
+  const sv = store.get('save', null);
+  if (sv?.v === 1) {
+    const b = document.createElement('button'); b.className = 'ghost big'; b.id = 'resume';
+    b.innerHTML = `つづきから<small>${sv.g.year}年目 ${sv.g.month}月・${sv.players.map(p => esc(p.name)).join('・')}（${new Date(sv.at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}）</small>`;
+    b.onclick = resume; $('#start').after(b);
+  }
+}
+async function resume() {
+  const sv = store.get('save', null);
+  Object.assign(G, sv.g); G.players = sv.players; SPEED = sv.speed;
+  props.forEach((q, k) => { q.owner = sv.owners[k]; });
+  nodes.forEach((n, k) => { if (n.type === 'card') n.lv = sv.cardLv[k] || 0; });
+  $('#setup').hidden = true; $('#game').hidden = false;
+  board = createBoard({ canvas: $('#board'), overlay: $('#overlay'), getViewRect: viewArea, onPick, onHover });
+  const sq = store.get('quality', null); if (sq) board.setQuality(sq);
+  board.setPlayers(G.players); G.players.forEach((p, i) => board.placeToken(i, p.pos));
+  G.dist = distFrom(G.dest); board.setDest(G.dest); board.layoutSquares();
+  bindTools(); render(); autoQuality(); board.setSeason(season()); fieldMusic();
+  log(`💾 ${G.year}年目${G.month}月からつづける`);
+  await wait(400); board.focusNode(G.dest, 16); await wait(600);
+  if (G.follow) board.track(G.cur, TD());
+  loop();
 }
 async function start() {
   document.querySelectorAll('.slot input').forEach((inp, i) => { cfg.slots[i][0] = inp.value.trim() || `P${i + 1}`; });
@@ -931,11 +1260,11 @@ async function start() {
   G.hist.push(G.players.map((_, i) => assets(i)));
   bindTools(); render(); autoQuality();
   board.setSeason(season());
-  Sound.play([523, 784, 1047], 'triangle', 0.1);
-  await wait(600);
+  await wait(400);
+  await opening();
   await announceDest(true);
   loop();
 }
 // 検証用（ブラウザから状態を見る）
-window.__game = { G, RULE, nodes, props, CARDS, get board() { return board; }, land, mischief, shortfall, monthStart, arrive, settle, giveCard, newCard, useCard, propList, assetView, render, MISCHIEF };
+window.__game = { G, Audio, opening, destRoulette, RULE, nodes, props, CARDS, get board() { return board; }, land, mischief, shortfall, monthStart, arrive, settle, finish, newYearScene, giveCard, newCard, useCard, propList, assetView, render, MISCHIEF };
 setupScreen();
