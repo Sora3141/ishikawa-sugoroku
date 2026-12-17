@@ -382,8 +382,9 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
       x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowOffsetY = 3; x.shadowBlur = 2; x.fillStyle = fg; x.fillText(sym, 64, 70);
     });
   }
-  const SQ_KINDS = { plus: SQ.plus, minus: SQ.minus, shop: SQ.shop, warp: SQ.warp, lot: SQ.lot, dup: SQ.dup, home: SQ.home,
-    card0: { color: CARD_TABLE[0].color, sym: '札', fg: '#6b4a00' }, card1: { color: CARD_TABLE[1].color, sym: '上' }, card2: { color: CARD_TABLE[2].color, sym: '特' } };
+  // 本家と同じく、プラス（青）・マイナス（赤）・カード（黄）のマスは字を書かず色だけで見分ける。このゲームで足したマスは字を残す
+  const SQ_KINDS = { plus: { ...SQ.plus, sym: '' }, minus: { ...SQ.minus, sym: '' }, shop: SQ.shop, warp: SQ.warp, lot: SQ.lot, dup: SQ.dup, home: SQ.home,
+    card0: { color: CARD_TABLE[0].color, sym: '' }, card1: { color: CARD_TABLE[1].color, sym: '上' }, card2: { color: CARD_TABLE[2].color, sym: '特' } };
   const sqGeo = box(.72, .12, .72), sqMesh = {};
   // マスの下の白い台（タイルの縁どり）
   const sqBase = shadowy(new THREE.InstancedMesh(box(.86, .05, .86), flat('#f4ecd9'), nodes.length), false, true);
@@ -591,6 +592,91 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     g.scale.setScalar(1.2);
     return g;
   }
+  // ---------- 急行カードで乗りかえる列車（カードの絵に合わせたオリジナルの模型。持ち主の色の帯つき） ----------
+  // のと急行＝赤い気動車、かが特急＝丸い鼻の黄色い特急、白山号＝白と青のとがった鼻、金箔ライナー＝金色の気動車、九谷流星号＝銀の車体に五色の光の尾
+  const shiny = (color, spec = '#ffffff', sh = 70) => new THREE.MeshPhongMaterial({ color, specular: spec, shininess: sh, flatShading: true });
+  const glassM = new THREE.MeshPhongMaterial({ color: '#16213a', specular: '#9fc4ff', shininess: 90 });
+  const headM = new THREE.MeshBasicMaterial({ color: '#fff6c2' });
+  const KUTANI = ['#1f4aa8', '#2f9e5a', '#f2c230', '#7b4bb0', '#d6453d'];   // 九谷五彩（紺青・緑・黄・紫・赤）
+  const trailTex = canvasTex(64, 256, (x, w, h) => {
+    KUTANI.forEach((c, k) => { x.fillStyle = c; x.fillRect(k * w / 5, 0, w / 5 + 1, h); });
+    x.globalCompositeOperation = 'destination-in';
+    const gr = x.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(0,0,0,.95)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = gr; x.fillRect(0, 0, w, h);
+  }, [1, 1]);
+  const sparkGeo = new THREE.OctahedronGeometry(.045);
+  function makeVehicle(kind, color) {
+    const g = new THREE.Group(), anim = [];
+    const add = (geo, mat, x, y, z, par = g) => { const m = shadowy(new THREE.Mesh(geo, mat), true, false); m.position.set(x, y, z); par.add(m); return m; };
+    const wheels = zs => { const wg = new THREE.CylinderGeometry(.07, .07, .44, 10), wm = flat('#222428'); zs.forEach(z => { add(wg, wm, 0, .07, z).rotation.z = Math.PI / 2; add(box(.3, .06, .2), wm, 0, .07, z); }); };
+    const band = (len, y = .12, z = 0) => add(box(.41, .045, len), flat(color), 0, y, z);          // 持ち主の色の帯
+    // 前も後ろも平らな車体（気動車・ふつうの電車）
+    const railcar = (len, bodyM, frontM, roofM, diesel) => {
+      add(box(.4, .27, len), bodyM, 0, .21, 0);
+      add(box(.415, .075, len - .24), glassM, 0, .26, 0);
+      [-1, 1].forEach(s => {
+        add(box(.41, .27, .04), frontM, 0, .21, s * len / 2);
+        add(box(.3, .09, .02), glassM, 0, .27, s * (len / 2 + .02));
+        [-.12, .12].forEach(x => add(box(.06, .04, .02), headM, x, .15, s * (len / 2 + .02)));
+      });
+      add(box(.36, .05, len - .04), roofM, 0, .365, 0);
+      if (diesel) { add(new THREE.CylinderGeometry(.03, .03, .08, 8), flat('#3c4048'), .08, .42, len / 2 - .2); add(box(.22, .05, .18), flat('#b8bcc4'), 0, .41, -.1); }
+      band(len + .01); wheels([-len / 2 + .18, len / 2 - .18]);
+    };
+    // 丸い鼻・とがった鼻の特急（前が +z）
+    const express = (len, bodyM, noseLen, pointed, noseM = bodyM, stripeM) => {
+      add(box(.38, .27, len), bodyM, 0, .21, 0);
+      add(box(.395, .07, len - .1), glassM, 0, .27, 0);
+      if (stripeM) add(box(.39, .035, len + .01), stripeM, 0, .2, 0);
+      const nose = new THREE.Mesh(pointed ? new THREE.ConeGeometry(.19, noseLen, 14) : new THREE.SphereGeometry(.19, 16, 12), noseM);
+      if (pointed) { nose.rotation.x = Math.PI / 2; nose.scale.set(1, 1, .72); nose.position.set(0, .19, len / 2 + noseLen / 2); }
+      else { nose.scale.set(1, .72, noseLen / .19 / 2); nose.position.set(0, .21, len / 2); }
+      g.add(shadowy(nose, true, false));
+      const visor = new THREE.Mesh(new THREE.SphereGeometry(.15, 14, 10), glassM);              // 運転席の窓
+      visor.scale.set(.95, .42, pointed ? 1.3 : 1.05); visor.position.set(0, .3, len / 2 + (pointed ? .1 : .06)); g.add(visor);
+      [-.1, .1].forEach(x => add(box(.05, .03, .03), headM, x, .15, len / 2 + (pointed ? noseLen * .55 : .17)));
+      add(box(.34, .05, len - .04), bodyM, 0, .36, 0);
+      add(box(.38, .1, .03), bodyM, 0, .21, -len / 2);
+      band(len + .01, .1); wheels([-len / 2 + .2, len / 2 - .2]);
+    };
+    if (kind === 'noto') railcar(.92, flat('#c8352e'), flat('#f1c94a'), flat('#e8e2d6'), true);
+    else if (kind === 'kaga') express(.92, shiny('#f3c534', '#fff4c0', 50), .5, false, shiny('#f3c534', '#fff4c0', 50));
+    else if (kind === 'hakusan') express(1.0, shiny('#f4f6fa', '#ffffff', 60), .62, true, shiny('#f4f6fa', '#ffffff', 60), flat('#1f4aa8'));
+    else if (kind === 'kinpaku') {
+      const gold = shiny('#d29f22', '#fff3b8', 110);
+      railcar(.92, gold, gold, shiny('#f2cf6a', '#fff6c8', 90), true);
+      // 金箔が舞う
+      const sm = new THREE.MeshBasicMaterial({ color: '#ffe27a' });
+      const sp = Array.from({ length: 10 }, (_, k) => { const m = new THREE.Mesh(sparkGeo, sm); g.add(m); return { m, ph: k / 10 * Math.PI * 2, r: .38 + (k % 3) * .08 }; });
+      anim.push(t => sp.forEach(({ m, ph, r }) => { const a = t * 2.2 + ph; m.position.set(Math.cos(a) * r, .2 + ((t * .5 + ph) % 1) * .45, Math.sin(a) * r * 1.4); m.rotation.y = t * 4 + ph; }));
+    } else if (kind === 'ryusei') {
+      express(1.0, shiny('#d9dee8', '#ffffff', 100), .66, true, shiny('#eef1f6', '#ffffff', 100), flat('#3a4f8f'));
+      // 五色の光の尾（上から見えるように寝かせた帯と立てた帯の2枚）
+      const tm = new THREE.MeshBasicMaterial({ map: trailTex, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+      const L = 2.4, flatT = new THREE.Mesh(new THREE.PlaneGeometry(.34, L), tm), upT = new THREE.Mesh(new THREE.PlaneGeometry(.34, L), tm);
+      // 帯の濃いほう（テクスチャの上）が列車の側に来るよう +x に90°。立てた帯はその帯を z 軸のまわりに90°起こしたもの
+      flatT.rotation.x = Math.PI / 2; flatT.position.set(0, .4, -.5 - L / 2);
+      upT.rotation.x = Math.PI / 2;
+      const upG = new THREE.Group(); upG.position.set(0, .3, -.5 - L / 2); upG.rotation.z = Math.PI / 2; upG.add(upT);
+      g.add(flatT, upG);
+      const sm = new THREE.MeshBasicMaterial({ color: '#fff7c8' });
+      const st = Array.from({ length: 8 }, (_, k) => { const m = new THREE.Mesh(sparkGeo, sm); g.add(m); return { m, ph: k / 8 }; });
+      anim.push(t => {
+        flatT.position.y = .4 + Math.sin(t * 3) * .03; upG.rotation.z = Math.PI / 2 + Math.sin(t * 2.4) * .08;
+        st.forEach(({ m, ph }) => { const u = (t * .6 + ph) % 1; m.position.set(Math.sin(ph * 40 + t) * .3, .3 + Math.cos(ph * 30) * .15, -.6 - u * 2.2); m.scale.setScalar(1.2 - u); m.rotation.y = t * 5; });
+      });
+    }
+    g.userData.anim = anim;
+    return g;
+  }
+  // 乗り物を替える（kind が null ならふだんの電車にもどす）
+  function setVehicle(i, kind) {
+    const t = tokens[i]; if (!t || (t.vehicle || null) === (kind || null)) return;
+    const src = kind ? makeVehicle(kind, t.color) : makeTrain(t.color);
+    t.g.clear(); [...src.children].forEach(c => t.g.add(c));
+    t.anim = src.userData.anim || []; t.vehicle = kind || null;
+    puff(t.g.position.clone().setY(t.g.position.y + .3), 16, .7);
+  }
   const ringGeo = new THREE.RingGeometry(.42, .56, 32);
   function setPlayers(list) {
     tokens.forEach(t => { scene.remove(t.g, t.ring); t.tag.remove(); });
@@ -602,7 +688,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
       const tag = document.createElement('div'); tag.className = 'ttag'; tag.style.background = p.color; tag.textContent = p.name[0];
       overlay.append(tag);
       scene.add(g, ring);
-      tokens.push({ g, ring, tag, node: p.pos, pos: new THREE.Vector3(), hop: 0 });
+      tokens.push({ g, ring, tag, node: p.pos, pos: new THREE.Vector3(), hop: 0, color: p.color, anim: [], vehicle: null });
       placeToken(i, p.pos);
     });
   }
@@ -726,18 +812,259 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   let curPlayer = -1;
   const setCurrent = i => { curPlayer = i; tokens.forEach((t, k) => { t.ring.visible = k === i; }); };
 
-  // ---------- 厄介者（ふぶき小僧の絵を板にして浮かべる） ----------
-  const loader = new THREE.TextureLoader(), texCache = {};
-  const tex = url => texCache[url] ??= Object.assign(loader.load(url), { colorSpace: THREE.SRGBColorSpace });
-  const imp = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false }));
-  imp.visible = false; scene.add(imp);
-  let impOn = -1;
-  function setImp(i, lv, url) {
-    impOn = i; imp.visible = i >= 0;
-    if (i < 0) return;
-    imp.material.map = tex(url); imp.material.color.set(lv ? '#9fc4ff' : '#ffffff'); imp.material.needsUpdate = true;
-    const s = lv ? 1.7 : 1.2; imp.scale.set(s * .72, s, 1);
+  // ---------- 厄介者：ふぶき小僧（わらの帽子と蓑をつけた雪ん子。three.js で組み立てた模型） ----------
+  // 本家の貧乏神のように、付いた人の列車のそばに浮かんでついて回る。登場・乗り移り・大ふぶきへの変身・いたずら・居眠りの動きがある
+  const strawTex = canvasTex(256, 128, (x, w, h) => {
+    x.fillStyle = '#c99a52'; x.fillRect(0, 0, w, h);
+    for (let k = 0; k < 150; k++) {
+      const px = Math.random() * w, c = ['#e2bb6e', '#a97a37', '#d8ad5d', '#8f6630', '#f0cf86'][k % 5];
+      x.strokeStyle = c; x.globalAlpha = .55 + Math.random() * .45; x.lineWidth = 1 + Math.random() * 2.2;
+      x.beginPath(); x.moveTo(px, -2); x.lineTo(px + (Math.random() - .5) * 8, h + 2); x.stroke();
+    }
+    x.globalAlpha = 1;
+  }, [1, 1]);
+  strawTex.wrapS = THREE.RepeatWrapping;
+  const FACES = {};
+  const faceTex = kind => FACES[kind] ??= canvasTex(256, 256, (x, w, h) => {
+    x.lineCap = 'round'; x.lineJoin = 'round';
+    const ink = '#2a1d1a', mouthIn = '#8a2a33';
+    x.fillStyle = 'rgba(255,110,120,.5)';                                    // ほっぺ
+    [[60, 156], [196, 156]].forEach(([cx, cy]) => { x.beginPath(); x.ellipse(cx, cy, 24, 14, 0, 0, Math.PI * 2); x.fill(); });
+    // 前髪（毛先をぎざぎざに）
+    x.fillStyle = '#2b2f3a'; x.beginPath(); x.moveTo(0, 0); x.lineTo(256, 0); x.lineTo(256, 70);
+    [[232, 62], [214, 84], [196, 60], [172, 80], [150, 58], [128, 76], [106, 58], [84, 80], [60, 60], [42, 84], [24, 62], [0, 70]].forEach(([px, py]) => x.lineTo(px, py));
+    x.closePath(); x.fill();
+    x.strokeStyle = ink; x.fillStyle = ink; x.lineWidth = 9;
+    const eye = (cx, cy, rx = 12, ry = 17) => { x.fillStyle = ink; x.beginPath(); x.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); x.fill(); x.fillStyle = '#fff'; x.beginPath(); x.arc(cx - 4, cy - 6, 4.5, 0, Math.PI * 2); x.fill(); };
+    const arc = (cx, cy, r, a0, a1) => { x.beginPath(); x.arc(cx, cy, r, a0, a1); x.stroke(); };
+    const line = (...p) => { x.beginPath(); x.moveTo(p[0], p[1]); for (let k = 2; k < p.length; k += 2) x.lineTo(p[k], p[k + 1]); x.stroke(); };
+    const openMouth = (y0, y1, wd) => { x.fillStyle = mouthIn; x.beginPath(); x.moveTo(128 - wd, y0); x.quadraticCurveTo(128, y0 + 8, 128 + wd, y0); x.quadraticCurveTo(128, y1 + 14, 128 - wd, y0); x.fill();
+      x.fillStyle = '#ff8f9a'; x.beginPath(); x.ellipse(128, y1 - 6, wd * .45, 7, 0, 0, Math.PI * 2); x.fill(); };
+    if (kind === 'happy') { arc(86, 132, 16, Math.PI * 1.1, Math.PI * 1.9); arc(170, 132, 16, Math.PI * 1.1, Math.PI * 1.9); openMouth(160, 196, 30); }
+    if (kind === 'sly') {
+      eye(88, 128); eye(168, 128);
+      x.fillStyle = '#ffe3cc'; x.fillRect(66, 100, 46, 22); x.fillRect(146, 100, 46, 22);   // 半目
+      x.lineWidth = 7; line(70, 120, 106, 117); line(150, 117, 186, 120);
+      x.lineWidth = 8; line(66, 92, 104, 102); line(152, 102, 190, 92);                       // いたずらな眉
+      x.lineWidth = 8; x.beginPath(); x.moveTo(104, 172); x.quadraticCurveTo(136, 190, 160, 164); x.stroke();
+    }
+    if (kind === 'sleep') { arc(86, 124, 15, Math.PI * .15, Math.PI * .85); arc(170, 124, 15, Math.PI * .15, Math.PI * .85); x.lineWidth = 6; x.beginPath(); x.ellipse(128, 178, 8, 10, 0, 0, Math.PI * 2); x.stroke(); }
+    if (kind === 'oh') { eye(88, 126, 14, 19); eye(168, 126, 14, 19); x.fillStyle = mouthIn; x.beginPath(); x.ellipse(128, 180, 14, 18, 0, 0, Math.PI * 2); x.fill(); }
+    if (kind === 'cry') {
+      x.lineWidth = 9; line(72, 114, 100, 128, 72, 142); line(184, 114, 156, 128, 184, 142);
+      openMouth(162, 200, 34);
+      x.fillStyle = '#7cc4ff'; [[64, 150], [192, 150]].forEach(([cx, cy]) => { x.beginPath(); x.moveTo(cx, cy); x.quadraticCurveTo(cx - 12, cy + 26, cx, cy + 30); x.quadraticCurveTo(cx + 12, cy + 26, cx, cy); x.fill(); });
+    }
+    if (kind === 'angry') {
+      eye(90, 132, 13, 15); eye(166, 132, 13, 15);
+      x.lineWidth = 11; line(62, 96, 108, 116); line(148, 116, 194, 96);
+      x.fillStyle = mouthIn; x.beginPath(); x.moveTo(94, 190); x.quadraticCurveTo(128, 158, 162, 190); x.closePath(); x.fill();
+      x.fillStyle = '#fff'; x.beginPath(); x.moveTo(104, 182); x.lineTo(112, 172); x.lineTo(120, 180); x.lineTo(128, 168); x.lineTo(136, 180); x.lineTo(144, 172); x.lineTo(152, 182); x.closePath(); x.fill();
+    }
+  });
+  function makeImp() {
+    const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+    const soft = c => new THREE.MeshLambertMaterial({ color: c });
+    const straw = new THREE.MeshLambertMaterial({ map: strawTex, side: THREE.DoubleSide });
+    const add = (geo, mat, x, y, z, parent = body) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
+    const white = soft('#f6f4ef'), skin = soft('#ffe3cc'), rope = soft('#7a4f25'), sandal = soft('#b88a4a');
+    // 足とわらじ
+    [-.055, .055].forEach(x => { add(new THREE.CylinderGeometry(.04, .045, .13, 10), white, x, .085, 0); add(new THREE.BoxGeometry(.07, .025, .12), sandal, x, .012, .015); });
+    // 着物と帯
+    add(new THREE.CylinderGeometry(.1, .14, .3, 16), white, 0, .29, 0);
+    add(new THREE.CylinderGeometry(.122, .128, .035, 16), rope, 0, .3, 0);
+    // 蓑（ふちがぎざぎざのわら。前はあいていて着物が見える）
+    const cape = (rt, rb, ht, y, gap, jag) => {
+      const geo = new THREE.CylinderGeometry(rt, rb, ht, 36, 3, true, gap / 2, Math.PI * 2 - gap);
+      const p = geo.attributes.position;
+      for (let k = 0; k < p.count; k++) if (p.getY(k) < -ht / 2 + .001) { const a = Math.atan2(p.getX(k), p.getZ(k)), r = 1 + (Math.random() - .3) * .08; p.setXYZ(k, p.getX(k) * r, p.getY(k) - Math.random() * jag, p.getZ(k) * r); void a; }
+      geo.computeVertexNormals();
+      return add(geo, straw, 0, y, 0);
+    };
+    cape(.12, .26, .36, .3, .9, .06);
+    cape(.11, .22, .16, .44, .7, .045);
+    // 首のひも（ちょう結び）
+    add(new THREE.TorusGeometry(.03, .01, 6, 12), rope, -.028, .5, .125).rotation.y = .3;
+    add(new THREE.TorusGeometry(.03, .01, 6, 12), rope, .028, .5, .125).rotation.y = -.3;
+    [-.02, .02].forEach(x => { const s = add(new THREE.CylinderGeometry(.008, .008, .09, 5), rope, x, .45, .128); s.rotation.z = x * 8; });
+    // 腕（肩を軸に動かせる）。右手には雪玉を持てる
+    const arm = side => {
+      const pv = new THREE.Group(); pv.position.set(side * .17, .47, .05); body.add(pv);
+      const a = add(new THREE.CylinderGeometry(.038, .05, .19, 10), white, 0, -.095, 0, pv);
+      add(new THREE.SphereGeometry(.042, 12, 10), skin, 0, -.19, 0, pv);
+      pv.rotation.z = side * .35; void a;
+      return pv;
+    };
+    const armL = arm(1), armR = arm(-1);
+    const ball = add(new THREE.SphereGeometry(.065, 14, 12), soft('#ffffff'), 0, -.24, .03, armR); ball.visible = false;
+    // 頭・前髪・顔
+    const head = new THREE.Group(); head.position.y = .63; body.add(head);
+    add(new THREE.SphereGeometry(.17, 28, 22), skin, 0, 0, 0, head);
+    add(new THREE.SphereGeometry(.174, 28, 12, 0, Math.PI * 2, 0, 1.05), soft('#2b2f3a'), 0, 0, 0, head);   // 帽子の下の髪（前髪は顔の絵）
+    const faceMat = new THREE.MeshBasicMaterial({ map: faceTex('happy'), transparent: true, depthWrite: false });
+    const face = new THREE.Mesh(new THREE.SphereGeometry(.1715, 24, 18, Math.PI / 2 - .85, 1.7, Math.PI / 2 - .75, 1.5), faceMat);
+    head.add(face);
+    // わら帽子（頭のうしろと横をつつみ、てっぺんで結んである）
+    add(new THREE.SphereGeometry(.205, 30, 10, 0, Math.PI * 2, 0, .85), straw, 0, .005, 0, head);
+    add(new THREE.SphereGeometry(.205, 30, 12, Math.PI / 2 + .95, Math.PI * 2 - 1.9, .8, 1.25), straw, 0, .005, 0, head);
+    add(new THREE.ConeGeometry(.07, .16, 14, 1, true), straw, 0, .24, 0, head);
+    add(new THREE.TorusGeometry(.04, .012, 6, 14), rope, 0, .27, 0, head).rotation.x = Math.PI / 2;
+    { const tuft = new THREE.ConeGeometry(.075, .1, 16, 1, true), p = tuft.attributes.position;
+      for (let k = 0; k < p.count; k++) if (p.getY(k) < 0) p.setY(k, p.getY(k) - Math.random() * .04);
+      tuft.computeVertexNormals(); add(tuft, straw, 0, .33, 0, head).rotation.x = Math.PI; }
+    // 大ふぶきのときの雪の渦
+    const aura = new THREE.Group(); g.add(aura);
+    const flakes = new THREE.BufferGeometry(), fp = [];
+    for (let k = 0; k < 70; k++) { const a = Math.random() * Math.PI * 2, r = .32 + Math.random() * .3; fp.push(Math.cos(a) * r, Math.random() * 1.1, Math.sin(a) * r); }
+    flakes.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3));
+    const flakeMat = new THREE.PointsMaterial({ map: puffTex, size: .09, color: '#eaf6ff', transparent: true, opacity: 0, depthWrite: false });
+    aura.add(new THREE.Points(flakes, flakeMat));
+    const ringMat = new THREE.MeshBasicMaterial({ color: '#cfe8ff', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(.5, .025, 6, 40), ringMat); ring.rotation.x = Math.PI / 2 - .25; ring.position.y = .35; aura.add(ring);
+    return { g, body, head, armL, armR, ball, faceMat, straw, flakeMat, ringMat, aura };
   }
+  // 姿ごとの見た目：s＝大きさ、tint＝わらの色の掛け算、aura＝まわりの渦の色（なければ渦なし）、face＝ふだんの顔、spin＝渦の回る速さ
+  const IMP_LOOK = {
+    normal: { s: 1 },
+    mini: { s: .62, face: 'happy' },
+    king: { s: 1.5, tint: [.6, .82, 1.15], aura: '#eaf6ff', face: 'angry' },
+    tsumuji: { s: 1.25, tint: [.82, 1.05, .78], aura: '#d6f5c4', face: 'sly', spin: 6 },
+    nadare: { s: 1.75, tint: [.78, .8, .88], aura: '#ffffff', face: 'angry', spin: 1.2 },
+    tabi: { s: 1.1, tint: [1.08, .82, .6], face: 'sly' },
+    baramaki: { s: 1.1, tint: [1.15, 1.02, .55], aura: '#ffd76a', face: 'happy', spin: 3 },
+  };
+  const look = k => IMP_LOOK[k] || IMP_LOOK.normal;
+  const IMP = { ...makeImp(), owner: -1, want: -1, kind: 'normal', anim: null, face: '', pos: new THREE.Vector3(), scale: 1, storm: 0, tint: new THREE.Color(1, 1, 1) };
+  IMP.g.visible = false; scene.add(IMP.g);
+  // 浮かんでいる足もとの影
+  const impShadow = new THREE.Mesh(new THREE.PlaneGeometry(.7, .7), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, opacity: .35, depthWrite: false }));
+  impShadow.rotation.x = -Math.PI / 2; impShadow.visible = false; scene.add(impShadow);
+  // 居眠りの Z と、雪けむり・雪玉
+  const zTex = canvasTex(64, 64, (x, w) => { x.font = '900 48px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 6; x.strokeStyle = '#fff'; x.strokeText('Z', w / 2, w / 2); x.fillStyle = '#3a6ea8'; x.fillText('Z', w / 2, w / 2); });
+  const zs = [0, 1, 2].map(() => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: zTex, transparent: true, depthWrite: false })); s.visible = false; scene.add(s); return s; });
+  const bits = [];
+  const bitGeo = new THREE.SphereGeometry(.05, 8, 6);
+  function puff(at, n = 14, spread = 1) {
+    for (let k = 0; k < n; k++) {
+      const m = new THREE.Mesh(bitGeo, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false }));
+      m.position.copy(at); scene.add(m);
+      const a = Math.random() * Math.PI * 2;
+      bits.push({ m, v: new THREE.Vector3(Math.cos(a) * spread * (1 + Math.random()), .8 + Math.random() * 1.6, Math.sin(a) * spread * (1 + Math.random())), life: .7 + Math.random() * .3, age: 0 });
+    }
+  }
+  const thrown = new THREE.Mesh(new THREE.SphereGeometry(.065, 14, 12), new THREE.MeshLambertMaterial({ color: '#ffffff' })); thrown.visible = false; scene.add(thrown);
+  const ANIM = { appear: 1.1, fly: 1.1, leave: .9, grow: 1.6, shrink: 1.1, prank: 1.3, sleep: 2.6, cheer: 1.2 };
+  const play = (kind, extra = {}) => { IMP.anim = { kind, t0: performance.now() / 1000, dur: ANIM[kind], ...extra }; };
+  const ease = k => k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+  const setFace = kind => { if (IMP.face !== kind) { IMP.face = kind; IMP.faceMat.map = faceTex(kind); IMP.faceMat.needsUpdate = true; } };
+  // 付いている列車の横（画面で見て右）に浮かぶ位置
+  const camRight = new THREE.Vector3();
+  const impSpot = i => {
+    const tk = tokens[i]; if (!tk) return IMP.pos.clone();
+    camRight.setFromMatrixColumn(camera.matrixWorld, 0).setY(0).normalize();
+    return tk.g.position.clone().addScaledVector(camRight, .62).setY(tk.g.position.y + .34);
+  };
+  function setImp(i, kind) {
+    if (typeof kind === 'number') kind = kind ? 'king' : 'normal';   // 前の呼び方（0／1）
+    kind ||= 'normal';
+    if (i === IMP.want && kind === IMP.kind) return;
+    const was = IMP.want, wasS = look(IMP.kind).s;
+    IMP.want = i; IMP.kind = kind;
+    IMP.flakeMat.color.set(look(kind).aura || '#eaf6ff');
+    if (i < 0) { if (was >= 0 && IMP.g.visible) play('leave'); return; }   // 消えるまでは前の列車の横で
+    IMP.owner = i;
+    if (was < 0 || !IMP.g.visible) { IMP.g.visible = true; IMP.pos.copy(impSpot(i)); play('appear'); }
+    else if (was !== i) play('fly', { from: IMP.pos.clone() });
+    else play(look(kind).s >= wasS ? 'grow' : 'shrink', { s0: IMP.scale });
+  }
+  // いたずら（game.js から呼ぶ）。kind：prank（雪玉を投げる）・sleep（こたつで居眠り）・cheer（手をふる）
+  function impAct(kind) { if (IMP.g.visible && ANIM[kind]) play(kind); }
+  function impTick(t, dt) {
+    for (let k = bits.length - 1; k >= 0; k--) {
+      const b = bits[k]; b.age += dt; b.v.y -= 3.2 * dt; b.m.position.addScaledVector(b.v, dt);
+      const u = b.age / b.life; b.m.material.opacity = 1 - u; b.m.scale.setScalar(1 + u * 1.5);
+      if (u >= 1) { scene.remove(b.m); b.m.material.dispose(); bits.splice(k, 1); }
+    }
+    impShadow.visible = IMP.g.visible && !!tokens[IMP.owner];
+    if (!impShadow.visible) { zs.forEach(z => { z.visible = false; }); return; }
+    const A = IMP.anim, k = A ? Math.min(1, (t - A.t0) / A.dur) : 0, home = impSpot(IMP.owner);
+    const L = look(IMP.kind);
+    let lift = Math.sin(t * 2.6) * .06, spin = 0, extra = 1, face = L.face || 'happy';
+    let armL = .35 + Math.sin(t * 2) * .12, armR = -.35 - Math.sin(t * 2 + 1) * .12, bodyTilt = Math.sin(t * 1.7) * .06;
+    IMP.ball.visible = false;
+    // ふだんは列車に少し遅れてついていく
+    IMP.pos.lerp(home, 1 - Math.exp(-dt * 7));
+    if (A) {
+      if (A.kind === 'appear') { lift += (1 - ease(k)) * 6; spin = (1 - k) * Math.PI * 4; face = 'oh'; if (k >= 1) { puff(home.clone().setY(home.y + .1)); play('cheer'); } }
+      if (A.kind === 'fly') {
+        IMP.pos.lerpVectors(A.from, home, ease(k)); lift += Math.sin(Math.PI * k) * 1.8; spin = ease(k) * Math.PI * 4; face = k < .5 ? 'cry' : 'oh';
+        armL = 1.4 + Math.sin(t * 20) * .5; armR = -1.4 - Math.sin(t * 20) * .5;
+        if (k >= 1) { puff(home.clone().setY(home.y + .1), 10, .7); play('cheer'); }
+      }
+      if (A.kind === 'leave') { lift += ease(k) * 7; spin = k * Math.PI * 6; extra = 1 - k; face = 'cry'; if (k >= 1) { IMP.g.visible = false; IMP.anim = null; return; } }
+      if (A.kind === 'grow' || A.kind === 'shrink') {
+        const sh = Math.sin(k * Math.PI) * .07;
+        IMP.pos.x += (Math.random() - .5) * sh; IMP.pos.z += (Math.random() - .5) * sh;
+        spin = ease(k) * Math.PI * (A.kind === 'grow' ? 6 : 2); face = A.kind === 'grow' ? (k < .6 ? 'oh' : L.face || 'happy') : 'oh';
+        armL = armR = 0; armL = 2.4 * Math.sin(k * Math.PI); armR = -armL;
+        if (A.kind === 'grow' && k > .55 && !A.boom) { A.boom = true; puff(home.clone().setY(home.y + .5), 24, 1.4); }
+      }
+      if (A.kind === 'cheer') { armR = -2.5 + Math.sin(t * 14) * .45; face = L.face === 'angry' ? 'angry' : 'happy'; lift += Math.abs(Math.sin(k * Math.PI * 2)) * .15; }
+      if (A.kind === 'prank') {
+        face = 'sly'; lift += Math.abs(Math.sin(k * Math.PI)) * .35;
+        if (k < .5) { armR = -.4 - ease(k * 2) * 2.4; IMP.ball.visible = true; }       // 雪玉を振りかぶる
+        else {
+          armR = -2.8 + ease((k - .5) * 2) * 3.4;                                       // 投げる
+          const tk = tokens[IMP.owner].g.position, u = Math.min(1, (k - .5) * 3.2);
+          if (!A.thrownFrom) A.thrownFrom = IMP.g.position.clone().setY(IMP.g.position.y + .6 * IMP.scale);
+          thrown.visible = u < 1; thrown.position.lerpVectors(A.thrownFrom, tk, u).setY(thrown.position.y + Math.sin(u * Math.PI) * .5);
+          if (u >= 1 && !A.hit) { A.hit = true; const big = L.s > 1.2; puff(tk.clone().setY(tk.y + .35), big ? 26 : 16, big ? 1.3 : .8); }
+        }
+      }
+      if (A.kind === 'sleep') { face = 'sleep'; lift = -.08 + Math.sin(t * 1.3) * .03; bodyTilt = .25 + Math.sin(t * 1.3) * .05; armL = .15; armR = -.15; }
+      if (k >= 1 && IMP.anim === A) IMP.anim = null;
+    }
+    if (!A || A.kind !== 'prank') thrown.visible = false;
+    // 居眠りの Z
+    zs.forEach((z, j) => {
+      const on = A?.kind === 'sleep', u = (t * .6 + j / 3) % 1;
+      z.visible = on; if (!on) return;
+      z.position.copy(IMP.g.position).add(new THREE.Vector3(.15 + u * .35, .95 * IMP.scale + u * .6, 0)); z.scale.setScalar(.12 + u * .18); z.material.opacity = Math.sin(u * Math.PI);
+    });
+    // 姿ごとに大きさ・わらの色・まわりの渦が変わる（大ふぶきは青白く凍り雪の渦、つむじ小僧は若葉色の速い渦、ばらまき雪んこは金色…）
+    const ws = A && (A.kind === 'grow' || A.kind === 'shrink') ? A.s0 + (L.s - A.s0) * ease(k) : L.s;
+    IMP.scale += (ws - IMP.scale) * Math.min(1, dt * 10);
+    IMP.storm += ((L.aura ? 1 : 0) - IMP.storm) * Math.min(1, dt * 3);
+    const tn = L.tint || [1, 1, 1];
+    IMP.tint.lerp(new THREE.Color(tn[0], tn[1], tn[2]), Math.min(1, dt * 3)); IMP.straw.color.copy(IMP.tint);
+    IMP.flakeMat.opacity = .9 * IMP.storm; IMP.ringMat.opacity = .35 * IMP.storm; IMP.ringMat.color.copy(IMP.flakeMat.color);
+    IMP.aura.visible = IMP.storm > .02; IMP.aura.rotation.y = t * 2.2 * (L.spin || 1);
+    setFace(face);
+    IMP.g.position.copy(IMP.pos).setY(IMP.pos.y + lift);
+    const hgt = Math.max(0, IMP.g.position.y - LAND - .19);
+    impShadow.position.set(IMP.g.position.x, LAND + .19, IMP.g.position.z); impShadow.scale.setScalar(IMP.scale * extra * Math.max(.3, 1 - hgt * .15)); impShadow.material.opacity = .35 / (1 + hgt * .5);
+    IMP.g.scale.setScalar(IMP.scale * extra);
+    IMP.g.rotation.y = Math.atan2(camera.position.x - IMP.g.position.x, camera.position.z - IMP.g.position.z) + spin;
+    IMP.body.rotation.z = bodyTilt; IMP.armL.rotation.z = armL; IMP.armR.rotation.z = armR;
+    IMP.head.rotation.z = Math.sin(t * 2.1) * .08;
+  }
+
+  // ---------- ばらまかれた物（お金の袋・カード・権利書）。駅の上でふわふわ回る ----------
+  const dropMats = { money: lam('#f2c14e'), card: lam('#ffffff'), prop: lam('#d7263d') };
+  const dropGeo = { money: new THREE.CylinderGeometry(.22, .22, .09, 20), card: new THREE.BoxGeometry(.28, .38, .04), prop: new THREE.CylinderGeometry(.08, .08, .42, 12) };
+  const dropGroup = new THREE.Group(); scene.add(dropGroup);
+  function setDrops(list) {
+    while (dropGroup.children.length) dropGroup.remove(dropGroup.children[0]);
+    const per = {};
+    list.forEach(d => {
+      const n = nodes[d.st], k = per[d.st] = (per[d.st] || 0) + 1, [x, z] = W(n.gx, n.gy);
+      const m = new THREE.Mesh(dropGeo[d.kind], dropMats[d.kind]); m.castShadow = true;
+      if (d.kind === 'money') m.rotation.x = Math.PI / 2;
+      if (d.kind === 'prop') m.rotation.z = Math.PI / 2;
+      m.userData = { x: x + (k - 1) * .3, z, ph: Math.random() * 6 }; dropGroup.add(m);
+    });
+  }
+  function dropTick(t) { dropGroup.children.forEach(m => { const u = m.userData; m.position.set(u.x, LAND + .7 + Math.sin(t * 2 + u.ph) * .08, u.z); m.rotation.y = t * 1.5 + u.ph; }); }
 
   // ---------- 目的地（光の柱と旗） ----------
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(.5, .5, 9, 24, 1, true), new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: .22, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
@@ -826,6 +1153,8 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   }
   function focusNode(id, dist) { cam.track = null; const n = nodes[id], [x, z] = W(n.gx, n.gy); cam.want.set(x, LAND, z); if (dist) cam.wantDist = dist; }
   function track(i, dist) { cam.track = i; if (dist) cam.wantDist = dist; }
+  // ふぶき小僧を画面の真ん中に（変身などを見せるとき）
+  function focusImp(dist) { if (!IMP.g.visible) return; cam.track = null; cam.want.copy(IMP.pos).setY(LAND); if (dist) cam.wantDist = dist; }
   function fitNodes(ids, pad = 3) {
     const xs = ids.map(id => nodes[id].gx), ys = ids.map(id => nodes[id].gy);
     fitBox(Math.min(...xs) - pad, Math.max(...xs) + pad, Math.min(...ys) - pad, Math.max(...ys) + pad);
@@ -909,8 +1238,9 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     tokens.forEach((tk, i) => {
       if (i === curPlayer) { tk.ring.position.set(tk.g.position.x, LAND + .23, tk.g.position.z); tk.ring.scale.setScalar(1 + Math.sin(t * 5) * .08); }
       toScreen(tk.g.position.clone().setY(tk.g.position.y + .75), tk.tag, .6, 1);
+      tk.anim.forEach(f => f(t));
     });
-    if (impOn >= 0 && tokens[impOn]) imp.position.copy(tokens[impOn].g.position).add(new THREE.Vector3(.35, 1.25 + Math.sin(t * 3) * .1, 0));
+    impTick(t, dt); dropTick(t);
     beam.material.opacity = .16 + Math.sin(t * 3) * .07; destRing.scale.setScalar(1 + (t % 1.2) * .35); destRing.material.opacity = 1 - (t % 1.2) / 1.2;
     flag.rotation.y = Math.sin(t * 1.5) * .3;
     waveTex.offset.set(t * .012, Math.sin(t * .4) * .02);
@@ -956,7 +1286,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   layoutSquares(); setQuality(innerWidth < 700 ? 'mid' : 'high'); fitAll(); cam.target.copy(cam.want); cam.dist = cam.wantDist;
   requestAnimationFrame(frame);
   return Object.assign(api, {
-    setPlayers, placeToken, runPath, setCurrent, setImp, setDest, setCandidates, clearCandidates, fx, setSeason, setQuality,
+    setPlayers, placeToken, runPath, setVehicle, setCurrent, setImp, setDrops, impAct, focusImp, setDest, setCandidates, clearCandidates, fx, setSeason, setQuality,
     quality: () => qName, focusNode, track, fitNodes, fitAll, zoom, layoutSquares, setStation, setBuyMark,
     tokenNode: i => tokens[i]?.node,
     _debug: { cam, camera, tokens, W, LAND, renderer, scene, labels },

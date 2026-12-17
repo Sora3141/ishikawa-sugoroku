@@ -71,37 +71,45 @@
   <canvas id="board" aria-label="石川県の3D路線盤面"></canvas>
   <div id="overlay"></div>
 
+  <!-- 上：手番の社長の情報（本家と同じく、名前・持ち金・目的地までのマス・年目と、右に大きく月） -->
   <div class="hud-top">
-    <div id="turnBox" class="hud-card"></div>
-    <div id="cal" class="hud-card"></div>
-    <button id="destBox" class="hud-card" title="目的地を見る"></button>
-    <div class="tools hud-card">
-      <button id="zIn" title="寄る" aria-label="寄る">＋</button>
-      <button id="zOut" title="引く" aria-label="引く">－</button>
-      <button id="zFit" title="全体を見る" aria-label="全体を見る">⛶</button>
-      <button id="follow" title="手番の人を追いかける" aria-pressed="true">追尾</button>
-      <button id="yen" title="買えるかな？：買える物件がある駅に￥、全部買えば独占できる駅は回る￥" aria-pressed="false">￥</button>
-      <button id="co" title="会社情報（総資産・物件・カード）">会社</button>
-      <button id="ff" title="CPUの手番を早送り" aria-pressed="false">⏩CPU</button>
-      <button id="quality" title="画質（遅いときは下げる）">画質</button>
-      <button id="cfg" title="設定（スピード・年数・音量）" aria-label="設定">⚙</button>
-      <button id="snd" title="音（BGM・効果音）。音量は⚙設定で" aria-pressed="true">音</button>
-      <button id="help" title="あそびかた" aria-label="あそびかた">？</button>
+    <div id="boss">
+      <div id="bossEmblem"></div>
+      <div class="boss-rows">
+        <div class="boss-row"><span id="bossName"></span><span id="bossMoney" data-money></span></div>
+        <button class="boss-row" id="destBox" title="目的地を見る"></button>
+      </div>
+      <div id="cal"></div>
     </div>
   </div>
 
-  <aside id="players" aria-label="プレイヤー"></aside>
   <div id="steps" hidden></div>
   <div id="dock" aria-live="polite"></div>
 
-  <div id="feed">
-    <button id="feedToggle" aria-expanded="false">できごと</button>
-    <ol id="log"></ol>
-  </div>
+  <!-- 下：ボタンの案内（押しても使える） -->
+  <nav id="guide" aria-label="操作">
+    <button id="zOut" title="引く（－キー）"><kbd>－</kbd>ズームアウト</button>
+    <button id="zIn" title="寄る（＋キー）"><kbd>＋</kbd>ズームイン</button>
+    <button id="zFit" title="全体マップ（Mキー）"><kbd>M</kbd>全体マップ</button>
+    <button id="follow" title="手番の人を追いかける（Fキー）" aria-pressed="true"><kbd>F</kbd>追尾</button>
+    <button id="yen" title="買えるかな？：買える物件がある駅に￥、全部買えば独占できる駅は回る￥（Yキー）" aria-pressed="false"><kbd>Y</kbd>買えるかな</button>
+    <button id="rank" title="いまの順位と総資産（Rキー）"><kbd>R</kbd>順位</button>
+    <button id="co" title="会社情報（Iキー）"><kbd>I</kbd>会社情報</button>
+    <button id="ff" title="CPUの手番を早送り" aria-pressed="false">⏩CPU早送り</button>
+    <span class="guide-sp"></span>
+    <button id="feedToggle" aria-expanded="false" title="できごとの記録">できごと</button>
+    <button id="quality" title="画質（遅いときは下げる）">画質</button>
+    <button id="cfg" title="設定（スピード・年数・音量）">⚙設定</button>
+    <button id="snd" title="音（BGM・効果音）。音量は⚙設定で" aria-pressed="true">♪音</button>
+    <button id="help" title="あそびかた">？</button>
+  </nav>
+
+  <div id="feed"><ol id="log"></ol></div>
 </div>
 
 <div id="dice" hidden aria-live="assertive"></div>
 <div id="cutin" hidden role="status"></div>
+<div id="capsule" hidden aria-hidden="true"></div>
 <div id="slot" hidden role="status"></div>
 <div id="stage" hidden aria-live="polite"></div>
 <div id="toast" aria-live="polite"></div>
@@ -114,7 +122,7 @@
   <div class="rule"><b class="sq" style="background:#2f9a5a">店</b><div><b>カード売り場</b>カードの売り買い。売り場ごとに品ぞろえが違い、年や資産で変わる。</div></div>
   <div class="rule"><b class="sq" style="background:#7b4bb5">渦</b><div><b>かくれ道</b>ほかのかくれ道のどれかへ飛ぶ。</div></div>
   <div class="rule"><b class="sq" style="background:#e2558f">福</b><div><b>福引き所</b>当たれば大金。<b class="sq" style="background:#1aa3a8">写</b>写し所はカードを1枚複製できる。</div></div>
-  <div class="rule"><b class="sq" style="background:#2b2f45">谷</b><div><b>ふぶき谷</b>ふぶき小僧のすみか。お金を取られ、いらないカードを押し付けられる。</div></div>
+  <div class="rule"><b class="sq" style="background:#2b2f45">谷</b><div><b>ふぶき谷</b>ふぶき小僧のすみか。お金を取られ、いらないカードを押し付けられる。いらないカードは捨てられず、持っている間は毎月お金を取られる（数か月で消える。カード売り場で引き取ってもらえる）。</div></div>
   <div class="rule"><b class="sq st"></b><div><b>物件駅</b>駅ごとの物件（農林・水産・食品・工業・観光・商業）を買える。毎年3月の決算で「価格×収益率」が入り、駅の物件を全部持つと<b>独占</b>で2倍。屋根が金色の駅は⛽<b>給油駅</b>（移動カードが満タンに）。買う画面では1件ずつ買うほか、えらんでまとめて買ったり、<b>まとめ買い</b>（安い順に買えるだけ）もできる。物件名の色は、赤＝お金が足りない、緑＝自分の物件、青＝ほかの人の物件。</div></div>
   <div class="rule"><b class="sq dest">🚩</b><div><b>目的地</b>サイコロの目でちょうど止まると到着。一番に着くと援助金、借金があれば帳消し。</div></div>
   <div class="rule"><b class="sq debt">⛄</b><div><b>ふぶき小僧</b>誰かが目的地に着くと、目的地からいちばん遠い人に付く。すれ違ったり追いついたりすると移る。手番の終わりにいたずらをし、長く付くと「大ふぶき」に変わる。</div></div>

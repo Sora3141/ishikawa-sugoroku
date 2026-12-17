@@ -24,7 +24,12 @@ export const RULE = {
   SLOT: { min: 200, max: 1600, step: 50, yearRate: 0.25 },
   SEASON_MULT: { plus: { 春: 1, 夏: 1.8, 秋: 1, 冬: 0.5 }, minus: { 春: 1, 夏: 0.5, 秋: 1, 冬: 1.8 } },
   CARD_UPGRADE_P: 0.3,     // 決算のたびにカード駅が上位に変わる確率（最大2段階）
-  IMP: { evolveAfter: 6, evolveP: 0.25, strongMonths: 3 }, // 厄介者：付いて6か月たつと毎月25%で強化、3か月で戻る
+  // 厄介者：付いて6か月たつと毎月25%で別の姿に変身（姿ごとの月数で戻る。game.js の IMP_KINDS）
+  //   allowance：こゆき坊のおこづかい（持ち金の割合）／whirlRange：つむじ小僧が巻きこむ距離（マス）／breakP：なだれ入道が通った駅の物件をこわす確率
+  //   travel・fare・travelAgain：旅がらす小僧の飛ぶ距離（マス）・1マスの運賃（万円）・もう1回飛ぶ確率／scatterRange・scatterMoney：ばらまく範囲（マス）と持ち金の割合
+  IMP: { evolveAfter: 6, evolveP: 0.25, allowance: 0.02, whirlRange: 6, breakP: 0.6, travel: [18, 40], fare: 60, travelAgain: 0.3, scatterRange: 12, scatterMoney: 0.3 },
+  // 神様：雪見の福の神（冬のマイナス駅で出る確率、夏のプラス駅の額の何倍か）・天女さま（最後の年の月ごとの出る確率、くれるカードの枚数）
+  GODS: { fukuP: 1 / 16, fukuMin: 8, fukuMax: 15, tennyo: { 7: 0.5, 8: 0.25 }, tennyoCards: [3, 5] },
   SNOWBOUND_P: 0.35,       // 冬の豪雪で動けなくなる確率（奥能登・白山麓）
   LOTTERY: [[0.08, 30000], [0.22, 5000], [0.4, 1000]], // 宝くじ：[確率, 賞金(×年の伸び)]
   HOME_FEE: 0.1,           // 厄介者の本拠地：所持金の1割（最低1000万）
@@ -50,23 +55,42 @@ export const catOf = name => (CAT_RULES.find(([, re]) => re.test(name)) || ['商
 export const CARDS = {
   noto:    { name: 'のと急行', kind: 'move', dice: 2, tank: 5, price: 800, tier: 0, art: 'card_exp', desc: 'サイコロ2個。5回使える（給油駅で満タン）' },
   kaga:    { name: 'かが特急', kind: 'move', dice: 3, tank: 4, price: 1600, tier: 0, art: 'card_ltd', desc: 'サイコロ3個。4回使える（給油駅で満タン）' },
-  hakusan: { name: '白山号', kind: 'move', dice: 4, tank: 3, price: 3500, tier: 1, desc: 'サイコロ4個。3回使える（給油駅で満タン）' },
-  kinpaku: { name: '金箔ライナー', kind: 'move', dice: 6, tank: 2, price: 8000, tier: 2, desc: 'サイコロ6個。2回使える（給油駅で満タン）' },
-  ryusei:  { name: '九谷流星号', kind: 'move', dice: 8, tank: 1, oneShot: true, price: 15000, tier: 2, desc: 'サイコロ8個。1回で使い切り' },
+  hakusan: { name: '白山号', kind: 'move', dice: 4, tank: 3, price: 3500, tier: 1, art: 'card_hakusan', desc: 'サイコロ4個。3回使える（給油駅で満タン）' },
+  kinpaku: { name: '金箔ライナー', kind: 'move', dice: 6, tank: 2, price: 8000, tier: 2, art: 'card_kinpaku', desc: 'サイコロ6個。2回使える（給油駅で満タン）' },
+  ryusei:  { name: '九谷流星号', kind: 'move', dice: 8, tank: 1, oneShot: true, price: 15000, tier: 2, art: 'card_ryusei', desc: 'サイコロ8個。1回で使い切り' },
   tengu:   { name: '天狗のうちわ', kind: 'one', price: 1000, tier: 0, art: 'card_jump', desc: 'どこかの駅へ吹き飛ぶ（行き先はランダム）' },
-  nerai:   { name: 'ねらい撃ち札', kind: 'one', price: 3000, tier: 1, desc: 'サイコロ1個の目を1〜6から自分で決める' },
-  yuki:    { name: '雪だるま足止め', kind: 'one', price: 4000, tier: 1, desc: 'ほかの全員が3か月のあいだ1マスずつしか進めない' },
-  osukui:  { name: 'お救い札', kind: 'one', price: 5000, tier: 1, desc: '全員の借金を帳消しにする' },
+  nerai:   { name: 'ねらい撃ち札', kind: 'one', price: 3000, tier: 1, art: 'card_nerai', desc: 'サイコロ1個の目を1〜6から自分で決める' },
+  yuki:    { name: '雪だるま足止め', kind: 'one', price: 4000, tier: 1, art: 'card_yuki', desc: 'ほかの全員が3か月のあいだ1マスずつしか進めない' },
+  osukui:  { name: 'お救い札', kind: 'one', price: 5000, tier: 1, art: 'card_osukui', desc: '全員の借金を帳消しにする' },
   harai:   { name: 'ふぶき払い', kind: 'one', price: 2500, tier: 1, art: 'card_shoo', desc: '自分に付いている厄介者をいちばん近い人へ追いはらう' },
-  koban:   { name: '加賀の小判', kind: 'one', price: 3000, tier: 2, shop: false, desc: '使うと 6000万円 になる（売り場では売っていない）' },
-  geta:    { name: '重たい雪下駄', kind: 'junk', price: 10, tier: 9, shop: false, desc: '使えない。売り場で引き取ってもらうしかない' },
-  shakuyo: { name: '借用証文', kind: 'junk', price: 10, tier: 9, shop: false, desc: '使えない。売り場で引き取ってもらうしかない' },
+  koban:   { name: '加賀の小判', kind: 'one', price: 3000, tier: 2, shop: false, art: 'card_koban', desc: '使うと 6000万円 になる（売り場では売っていない）' },
+  // ---- 本家の107種類から、このゲームの仕組みで動くものを足した（効果は本家に近く、名前はオリジナル） ----
+  ushi:      { name: 'のろのろ牛車', kind: 'one', price: 3000, tier: 1, art: 'card_ushi', desc: '1人をえらぶ。4か月のあいだ1マスずつしか進めない' },
+  roku:      { name: '起上りの六', kind: 'one', free: true, price: 2500, tier: 1, art: 'card_roku', desc: '次にふるサイコロの目が全部6になる。使ったあと移動カードも使える' },
+  yorimichi: { name: '寄り道きっぷ', kind: 'one', price: 1200, tier: 0, art: 'card_yorimichi', desc: 'サイコロをふり、出た数までのマスならどこでも止まれる' },
+  toji:      { name: '湯治のひと休み', kind: 'one', price: 600, tier: 0, art: 'card_toji', desc: '動かずに、今いるマスの効果をもう一度受ける' },
+  monotobi:  { name: '独占めぐり便', kind: 'one', price: 4000, tier: 1, art: 'card_monotobi', desc: '独占できる駅を4つの中からえらんで飛び、物件を買える' },
+  fudasho:   { name: '札所めぐり', kind: 'one', price: 1500, tier: 0, art: 'card_fudasho', desc: 'カード売り場を4つの中からえらんで飛び、カードを売り買いできる' },
+  tonari:    { name: 'となり駅きっぷ', kind: 'one', price: 800, tier: 0, art: 'card_tonari', desc: 'いちばん近い、売り出し中の物件がある駅へ行って物件を買える' },
+  tairyo:    { name: '大漁旗', kind: 'one', free: true, price: 3000, tier: 1, art: 'card_tairyo', desc: '次に目的地に着いたとき、援助金が2倍になる' },
+  negiri:    { name: '値切りそろばん', kind: 'one', free: true, price: 2500, tier: 1, art: 'card_negiri', desc: '物件駅で使う。売り出し中の物件を1件、半額で買える' },
+  kuchiki:   { name: '殿さまの口利き', kind: 'one', free: true, price: 9000, tier: 2, art: 'card_kuchiki', desc: '物件駅で使う。売り出し中の物件を1件、10分の1の値段で買える' },
+  shirotori: { name: '城取り札', kind: 'one', free: true, price: 8000, tier: 2, art: 'card_shirotori', desc: '物件駅で使う。ほかの人の物件を1件、ただで自分のものにする' },
+  meshiage:  { name: '召し上げ札', kind: 'one', free: true, price: 3500, tier: 1, art: 'card_meshiage', desc: '1人をえらび、カードを1枚うばう（ときどき2枚）' },
+  tsubute:   { name: '雪つぶて', kind: 'one', free: true, price: 3000, tier: 1, art: 'card_tsubute', desc: 'ほかの全員のカードを、それぞれ1〜2枚こわす' },
+  yoriai:    { name: '寄り合い太鼓', kind: 'one', free: true, price: 3000, tier: 1, art: 'card_yoriai', desc: 'ほかの全員を、自分のいるマスに呼び寄せる' },
+  utsushi:   { name: '写し絵札', kind: 'one', free: true, price: 2500, tier: 1, art: 'card_utsushi', desc: '手持ちのカードを1枚えらび、同じカードをもう1枚もらう' },
+  ikisaki:   { name: '行き先替え札', kind: 'one', free: true, price: 2500, tier: 1, art: 'card_ikisaki', desc: '目的地をルーレットで決め直す' },
+  // 厄介者が押し付けるカード（本家のデビル系）：持っている間、自分の番のはじめにお金を取られ、決まった月数で消える。捨てられない（売り場では引き取ってもらえる）
+  geta:    { name: '重たい雪下駄', kind: 'junk', drain: 500, months: 3, price: 10, tier: 9, shop: false, art: 'card_geta', desc: '使えない・捨てられない。3か月のあいだ毎月 500万円 取られる（売り場で引き取ってもらえる）' },
+  shakuyo: { name: '借用証文', kind: 'junk', drain: 1500, months: 4, price: 10, tier: 9, shop: false, art: 'card_shakuyo', desc: '使えない・捨てられない。4か月のあいだ毎月 1500万円 取られる（売り場で引き取ってもらえる）' },
 };
 // カード駅の段階ごとの出やすさ
 export const CARD_TABLE = [
-  { name: 'カード駅', color: '#f1c232', w: { noto: 35, kaga: 25, tengu: 25, harai: 15 } },
-  { name: '上カード駅', color: '#ef8a26', w: { kaga: 25, hakusan: 25, nerai: 15, tengu: 10, yuki: 10, osukui: 10, harai: 5 } },
-  { name: '特上カード駅', color: '#d6a019', w: { hakusan: 20, kinpaku: 25, ryusei: 10, yuki: 15, osukui: 15, koban: 15 } },
+  { name: 'カード駅', color: '#f1c232', w: { noto: 30, kaga: 20, tengu: 18, harai: 12, yorimichi: 12, toji: 8, fudasho: 8, tonari: 12 } },
+  { name: '上カード駅', color: '#ef8a26', w: { kaga: 18, hakusan: 18, nerai: 10, tengu: 6, yuki: 7, osukui: 7, harai: 4, ushi: 7, roku: 7, monotobi: 6, tairyo: 6,
+    negiri: 7, meshiage: 6, tsubute: 5, yoriai: 5, utsushi: 5, ikisaki: 5 } },
+  { name: '特上カード駅', color: '#d6a019', w: { hakusan: 14, kinpaku: 18, ryusei: 8, yuki: 8, osukui: 8, koban: 10, kuchiki: 8, shirotori: 8, monotobi: 6, tairyo: 6, roku: 6 } },
 ];
 const STN = new Set(MAP.stations.map(st => st[0]));
 const has = n => STN.has(n);
@@ -94,13 +118,13 @@ export const BIG = REFUEL;
 
 // 季節のイベント（月のはじめ）。cats の物件を持つ人に臨時収入。area で地域をしぼる
 export const EVENTS = {
-  4: { title: '兼六園の桜まつり', body: '花見客でにぎわい、観光の物件に臨時収入', cats: ['観光'], rate: 0.5, art: 'evBlue' },
-  6: { title: '能登の定置網が大漁', body: '水産の物件に臨時収入', cats: ['水産'], rate: 0.8, p: 0.6, art: 'evBlue' },
-  8: { title: '能登のキリコ祭り', body: '能登の観光・食品の物件に臨時収入', cats: ['観光', '食品'], area: 'noto', rate: 0.8, art: 'evGoal' },
-  9: { title: '加賀平野の稲刈り', body: '農林の物件に臨時収入', cats: ['農林'], rate: 0.8, p: 0.7, art: 'evBlue' },
-  11: { title: 'かに漁の解禁', body: '水産の物件に臨時収入', cats: ['水産'], rate: 1, art: 'evGoal' },
-  12: { title: '豪雪シーズン到来', body: '2月まで、奥能登と白山麓では雪で列車が止まることがある', snow: true, art: 'evRed' },
-  1: { title: '酒蔵の寒仕込み', body: '食品の物件に臨時収入', cats: ['食品'], rate: 0.6, p: 0.7, art: 'evBlue' },
+  4: { title: '兼六園の桜まつり', body: '花見客でにぎわい、観光の物件に臨時収入', cats: ['観光'], rate: 0.5, art: 'evSakura' },
+  6: { title: '能登の定置網が大漁', body: '水産の物件に臨時収入', cats: ['水産'], rate: 0.8, p: 0.6, art: 'evTeichi' },
+  8: { title: '能登のキリコ祭り', body: '能登の観光・食品の物件に臨時収入', cats: ['観光', '食品'], area: 'noto', rate: 0.8, art: 'evKiriko' },
+  9: { title: '加賀平野の稲刈り', body: '農林の物件に臨時収入', cats: ['農林'], rate: 0.8, p: 0.7, art: 'evInekari' },
+  11: { title: 'かに漁の解禁', body: '水産の物件に臨時収入', cats: ['水産'], rate: 1, art: 'evKani' },
+  12: { title: '豪雪シーズン到来', body: '2月まで、奥能登と白山麓では雪で列車が止まることがある', snow: true, art: 'evGosetsu' },
+  1: { title: '酒蔵の寒仕込み', body: '食品の物件に臨時収入', cats: ['食品'], rate: 0.6, p: 0.7, art: 'evKanjikomi' },
 };
 export const inNoto = n => n.gy <= 24 * S;
 export const snowZone = n => n.gy <= 12 * S || (n.gy >= 52 * S && n.gx >= 10 * S);
@@ -141,9 +165,11 @@ SPECIALS.forEach(([t, st]) => { const id = nearPlain(st); used.add(id); nodes[id
 export const WARPS = nodes.filter(n => n.type === 'warp').map(n => n.id);
 export const HOME = nodes.find(n => n.type === 'home').id;
 
-// ちょうど n 歩で行けるマス → 終点ごとの経路。直前のマスには戻らない（行き止まりだけ折り返す）。
+// ちょうど n 歩で行けるマス → 終点ごとの経路。直前のマスには戻らない。
+// 本家と同じく、来た道を戻るのはその歩の取り消しなので、行き止まりで折り返して歩数を使うことはできない
+// （歩数が余ったまま行き止まりに着く経路は捨てる。どこにも行けないときだけ、念のため折り返しを許す）。
 // passStops のときは目的地を通ったらそこで止まる。状態（いるマス, 来たマス）ごとに1歩ずつ広げるので、サイコロ8個でも重くならない。
-export function reach(start, n, dest, passStops) {
+export function reach(start, n, dest, passStops, bounce = false) {
   const res = new Map(), K = (u, p) => u * 16384 + p + 1;
   const layers = [new Map([[K(start, -1), -1]])];
   const path = (k, key) => { const out = []; for (; k >= 0; k--) { out.push(Math.floor(key / 16384)); key = layers[k].get(key); } return out.reverse(); };
@@ -153,7 +179,7 @@ export function reach(start, n, dest, passStops) {
     for (const key of layers[k - 1].keys()) {
       const u = Math.floor(key / 16384), prev = key % 16384 - 1;
       let nb = adj[u].filter(v => v !== prev);
-      if (!nb.length) nb = adj[u];
+      if (!nb.length && bounce) nb = adj[u];
       for (const v of nb) {
         const nk = K(v, u);
         if (next.has(nk)) continue;
@@ -163,5 +189,5 @@ export function reach(start, n, dest, passStops) {
     }
   }
   for (const key of layers[n].keys()) { const u = Math.floor(key / 16384); if (!res.has(u)) res.set(u, path(n, key)); }
-  return res;
+  return res.size || bounce ? res : reach(start, n, dest, passStops, true);
 }
