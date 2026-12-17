@@ -83,7 +83,8 @@ function log(s) {
 }
 function toast(s, k) {
   const d = document.createElement('div'); d.innerHTML = img(k) + s;
-  $('#toast').append(d); setTimeout(() => d.remove(), 2300);
+  const t = $('#toast'); t.append(d); setTimeout(() => d.remove(), 2300);
+  while (t.children.length > 4) t.firstElementChild.remove();   // 4つまで（まとめ買いで画面がうまらないように）
 }
 
 // ---------- 画面部品 ----------
@@ -483,7 +484,7 @@ function choose(ends, p) {
     d.querySelector('#peek').onclick = () => { if (nodes[C.sel].type === 'st') stationInfo(C.sel); };
     C.set = id => {
       C.sel = id;
-      const pk = d.querySelector('#peek'); pk.disabled = nodes[id].type !== 'st'; pk.textContent = nodes[id].type === 'st' ? `🔍 ${nodes[id].name}駅の物件を見る` : '🔍 駅をえらぶと物件が見られる';
+      const pk = d.querySelector('#peek'); pk.hidden = nodes[id].type !== 'st'; pk.textContent = `🔍 ${nodes[id].name}駅の物件を見る`;   // 駅でないマスでは出さない
       d.querySelectorAll('.chip').forEach(c => c.classList.toggle('sel', +c.dataset.id === id));
       d.querySelector(`.chip[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       board.setCandidates(list, id, ends.get(id));
@@ -1351,7 +1352,7 @@ async function settle() {
   stageOpen('ks-board', KS_BG + `<div class="ks-panel"><h2><small>${G.year}年目</small>総資産の順位</h2>
     <ol class="ks-rank">${order.map((i, r) => { const p = G.players[i], a = assets(i); return `<li style="--pc:${p.color}" data-rank="${r}"><span class="ks-no">${r + 1}<small>位</small></span>${avatar(i, 40)}
       <div class="ks-bar"><b>${esc(p.name)}${move(i)}</b><span class="track"><i style="--w:${Math.max(0, a) / max * 100}%"></i></span></div><span class="ks-val">${fmt(a)}</span></li>`; }).join('')}</ol>
-    <div class="ks-chart" hidden><h3>総資産の移り変わり</h3>${chartSVG()}</div>
+    ${chartSVG() ? `<div class="ks-chart" hidden><h3>総資産の移り変わり</h3>${chartSVG()}</div>` : ''}
     <p class="stage-next" hidden>${G.year >= G.years ? 'タップで最終結果へ' : 'タップで次の年へ'}</p></div>`);
   sq = sequence();
   for (let r = order.length - 1; r >= 0; r--) {
@@ -1359,7 +1360,7 @@ async function settle() {
     $(`#stage [data-rank="${r}"]`).classList.add('show');
     if (!sq.skip) r === 0 ? jingle('lucky') : SFX.pop();
   }
-  sq.done(); $('#stage .ks-chart').hidden = false; $('#stage .stage-next').hidden = autoStage();
+  sq.done(); const chart = $('#stage .ks-chart'); if (chart) chart.hidden = false; $('#stage .stage-next').hidden = autoStage();
   await stageWait(autoStage() ? 1400 : null);
   stageClose();
   // カード駅が上位に変わる
@@ -1384,7 +1385,7 @@ function assetView(title = '資産くらべ') {
     + `<div class="bars">${order.map((i, r) => { const p = G.players[i], pv = assets(i) - p.money; return `<div class="barrow"><span>${r + 1}位 ${pname(i)}</span>
       <span class="track"><span class="fill" style="width:${Math.max(0, p.money) / max * 100}%;background:${p.color}"></span><span class="fill pv" style="width:${pv / max * 100}%;background:${p.color}"></span>
       <span class="val">${fmt(assets(i))}</span></span><small>所持金 ${fmt(p.money)}・物件 ${fmt(pv)}（${mine(i).length}件）・年収益 ${fmt(income(i))}</small></div>`; }).join('')}</div>
-      <h3>総資産の移り変わり</h3>${chartSVG()}`;
+      <h3>総資産の移り変わり</h3>${chartSVG() || '<p class="chart-empty">決算（3月）のたびに、ここに線がのびていく</p>'}`;
   return modal(html, [['閉じる', 0, 'primary']], null, 0);
 }
 // 会社情報（本家の「会社情報」：総資産・持ち金・物件数・物件一覧）
@@ -1407,11 +1408,12 @@ function companyView(i) {
 }
 // 音の設定（BGM と効果音を別々に。動かすとその場で聞ける）
 const VOLS = [['off', 0], ['小', .3], ['中', .6], ['大', 1]];
-function soundHTML() {
+function soundHTML(rows) {
   const c = Audio.conf, near = v => VOLS.reduce((b, x) => Math.abs(x[1] - v) < Math.abs(b[1] - v) ? x : b)[1];
-  return `<h3>音</h3><div class="seg" data-snd="on">${[['出す', true], ['消す', false]].map(([l, v]) => `<button role="radio" aria-checked="${v === c.on}" data-v="${v}">${l}</button>`).join('')}</div>
-    <div class="vol-row"><span>BGM・ジングル</span><div class="seg small" data-snd="bgm">${VOLS.map(([l, v]) => `<button role="radio" aria-checked="${v === near(c.bgm)}" data-v="${v}">${l === 'off' ? 'なし' : l}</button>`).join('')}</div></div>
-    <div class="vol-row"><span>効果音</span><div class="seg small" data-snd="sfx">${VOLS.map(([l, v]) => `<button role="radio" aria-checked="${v === near(c.sfx)}" data-v="${v}">${l === 'off' ? 'なし' : l}</button>`).join('')}</div></div>`;
+  const on = `<div class="seg" data-snd="on">${[['出す', true], ['消す', false]].map(([l, v]) => `<button role="radio" aria-checked="${v === c.on}" data-v="${v}">${l}</button>`).join('')}</div>`;
+  const vol = k => `<div class="seg small" data-snd="${k}">${VOLS.map(([l, v]) => `<button role="radio" aria-checked="${v === near(c[k])}" data-v="${v}">${l === 'off' ? 'なし' : l}</button>`).join('')}</div>`;
+  if (rows) return `<span>音</span>${on}<span>BGM・ジングル</span>${vol('bgm')}<span>効果音</span>${vol('sfx')}`;   // 設定の表の中
+  return `<h3>音</h3>${on}<div class="vol-row"><span>BGM・ジングル</span>${vol('bgm')}</div><div class="vol-row"><span>効果音</span>${vol('sfx')}</div>`;
 }
 function bindSound(b) {
   b.querySelectorAll('[data-snd] button').forEach(x => { x.onclick = () => {
@@ -1426,9 +1428,9 @@ function settingsView() {
   let sp = SPEED, yr = G.years;
   const opts = [['ゆっくり', 1.4], ['ふつう', 1], ['はやい', 0.55], ['さいそく', 0.25]], yrs = [1, 3, 5, 10, 20].filter(y => y >= G.year);
   return modal(mHead('設定', 'ゲームの途中でも変えられる', '⚙', 'var(--kon)')
-    + `<h3>演出のスピード</h3><div class="seg" id="cfgSp">${opts.map(([l, v]) => `<button role="radio" aria-checked="${v === sp}" data-sp="${v}">${l}</button>`).join('')}</div>
-      <h3>終了年数（いま${G.year}年目）</h3><div class="seg" id="cfgYr">${yrs.map(y => `<button role="radio" aria-checked="${y === yr}" data-yr="${y}">${y}年</button>`).join('')}</div>
-      ${soundHTML()}<p class="vol-note">音はえらぶとすぐ変わる（「やめる」でももどらない）</p>`,
+    + `<div class="cfg-rows"><span>演出のスピード</span><div class="seg" id="cfgSp">${opts.map(([l, v]) => `<button role="radio" aria-checked="${v === sp}" data-sp="${v}">${l}</button>`).join('')}</div>
+      <span>終了年数<small>（いま${G.year}年目）</small></span><div class="seg" id="cfgYr">${yrs.map(y => `<button role="radio" aria-checked="${y === yr}" data-yr="${y}">${y}年</button>`).join('')}</div>
+      <i class="sep"></i>${soundHTML(true)}</div><p class="vol-note">音はえらぶとすぐ変わる（「やめる」でももどらない）</p>`,
   [['やめる', false], ['変える', true, 'primary']], b => {
     bindSound(b);
     b.querySelectorAll('[data-sp]').forEach(x => { x.onclick = () => { sp = +x.dataset.sp; b.querySelectorAll('[data-sp]').forEach(y => y.setAttribute('aria-checked', y === x)); }; });
@@ -1577,7 +1579,7 @@ function bindTools() {
   showQ();
   setPressed($('#snd'), Audio.conf.on);
   $('#snd').onclick = () => { Audio.set('on', !Audio.conf.on); setPressed($('#snd'), Audio.conf.on); toast(Audio.conf.on ? '♪ 音を出す' : '音を消した'); };
-  $('#help').onclick = () => modal(mHead('あそびかた', 'いしかわ鉄道すごろく', '📖', 'var(--kusa)') + `<div class="rules">${$('#rulesTpl').innerHTML}</div>`, [['閉じる', 0, 'primary']], null, 0);
+  $('#help').onclick = () => modal(mHead('あそびかた', 'いしかわ鉄道すごろく', '📖', 'var(--kusa)') + `<div class="rules">${$('#rulesTpl').innerHTML}</div>`, [['閉じる', 0, 'primary']], null, 0, 'wide');
   $('#destBox').onclick = () => board.focusNode(G.dest, 16);
   $('#rank').onclick = () => { if ($('#modal').hidden) assetView('いまの順位'); };
   $('#feedToggle').onclick = () => { const o = $('#feed').classList.toggle('open'); $('#feedToggle').setAttribute('aria-expanded', o); };

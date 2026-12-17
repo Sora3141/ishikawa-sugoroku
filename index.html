@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>いしかわ鉄道すごろく</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='6' y='10' width='52' height='38' rx='10' fill='%23b8343b'/%3E%3Crect x='12' y='16' width='40' height='14' rx='3' fill='%23dff0ff'/%3E%3Crect x='6' y='36' width='52' height='4' fill='%23f3c632'/%3E%3Ccircle cx='20' cy='52' r='6' fill='%23222'/%3E%3Ccircle cx='44' cy='52' r='6' fill='%23222'/%3E%3C/svg%3E">
 <meta name="claude:search" content="石川県内340の地名を駅にした3Dジオラマの鉄道すごろくボードゲーム。目的地をめざしてサイコロで進み、駅の物件を買い、カードや季節のイベント、厄介者のふぶき小僧とのかけひきで総資産を競う。CPU対戦や複数人で遊べる。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
@@ -84,13 +85,14 @@
   <div class="rule"><b class="sq" style="background:#f1c232">札</b><div><b>カード駅</b>カードが1枚もらえる。決算のたびに上カード駅・特上カード駅に変わることがある。</div></div>
   <div class="rule"><b class="sq" style="background:#2f9a5a">店</b><div><b>カード売り場</b>カードの売り買い。売り場ごとに品ぞろえが違い、年や資産で変わる。</div></div>
   <div class="rule"><b class="sq" style="background:#7b4bb5">渦</b><div><b>かくれ道</b>ほかのかくれ道のどれかへ飛ぶ。</div></div>
-  <div class="rule"><b class="sq" style="background:#e2558f">福</b><div><b>福引き所</b>当たれば大金。<b class="sq" style="background:#1aa3a8">写</b>写し所はカードを1枚複製できる。</div></div>
+  <div class="rule"><b class="sq" style="background:#e2558f">福</b><div><b>福引き所</b>当たれば大金。はずれもある。</div></div>
+  <div class="rule"><b class="sq" style="background:#1aa3a8">写</b><div><b>写し所</b>持っているカードを1枚えらぶと、同じものがもう1枚もらえる。</div></div>
   <div class="rule"><b class="sq" style="background:#2b2f45">谷</b><div><b>ふぶき谷</b>ふぶき小僧のすみか。お金を取られ、いらないカードを押し付けられる。いらないカードは捨てられず、持っている間は毎月お金を取られる（数か月で消える。カード売り場で引き取ってもらえる）。</div></div>
-  <div class="rule"><b class="sq st"></b><div><b>物件駅</b>駅ごとの物件（農林・水産・食品・工業・観光・商業）を買える。毎年3月の決算で「価格×収益率」が入り、駅の物件を全部持つと<b>独占</b>で2倍。屋根が金色の駅は⛽<b>給油駅</b>（移動カードが満タンに）。買う画面では1件ずつ買うほか、えらんでまとめて買ったり、<b>まとめ買い</b>（安い順に買えるだけ）もできる。物件名の色は、赤＝お金が足りない、緑＝自分の物件、青＝ほかの人の物件。</div></div>
+  <div class="rule"><b class="sq st">駅</b><div><b>物件駅</b>駅ごとの物件（農林・水産・食品・工業・観光・商業）を買える。毎年3月の決算で「価格×収益率」が入り、駅の物件を全部持つと<b>独占</b>で2倍。屋根が金色の駅は⛽<b>給油駅</b>（移動カードが満タンに）。買う画面では1件ずつ買うほか、えらんでまとめて買ったり、<b>まとめ買い</b>（安い順に買えるだけ）もできる。物件名の色は、赤＝お金が足りない、緑＝自分の物件、青＝ほかの人の物件。</div></div>
   <div class="rule"><b class="sq dest">🚩</b><div><b>目的地</b>サイコロの目でちょうど止まると到着。一番に着くと援助金。援助金でも返しきれない借金は帳消し。目的地は、その期間の候補16駅（2年ごとに入れかわる。3年決戦は1年ごと）からルーレットで決まる。</div></div>
   <div class="rule"><b class="sq debt">⛄</b><div><b>ふぶき小僧</b>誰かが目的地に着くと、目的地からいちばん遠い人に付く。すれ違ったり追いついたりすると移る。手番の終わりにいたずらをし、長く付くと「大ふぶき」に変わる。</div></div>
   <div class="rule"><b class="sq debt">¥</b><div><b>お金が足りないとき</b>物件を半額で売って埋める。<b>農林の物件は売らなくてよい</b>。それでも足りなければ借金。</div></div>
-  <p class="rule-note">サイコロは1個。移動カード（のと急行・かが特急など）で2〜8個に増やせる。燃料（●）がある間なんども使え、給油駅で満タンに戻る。最終年の3月の決算で総資産（所持金＋物件の価格）が一番多い人の勝ち。<br>操作：大きなボタンを押していけば進む。駅名の札をタップすると、止まる前でもその駅の物件と最短距離が見られる（行き先えらびの最中も）。上の「￥」で買える物件のある駅に￥が出る（回る￥は全部買えば独占）。「会社」で各プレイヤーの会社情報、⚙で途中からスピードや年数を変えられる。毎月オートセーブされ、タイトルの「つづきから」で再開できる。<br>地図はドラッグで移動、ホイール・ピンチで拡大縮小。キーボード：Space＝サイコロ、C＝カード、←→＝行き先えらび、Enter＝決定</p>
+  <p class="rule-note">サイコロは1個。移動カード（のと急行・かが特急など）で2〜8個に増やせる。燃料（●）がある間なんども使え、給油駅で満タンに戻る。最終年の3月の決算で総資産（所持金＋物件の価格）が一番多い人の勝ち。<br>操作：大きなボタンを押していけば進む。駅名の札をタップすると、止まる前でもその駅の物件と最短距離が見られる（行き先えらびの最中も）。下の「買えるかな」で、買える物件のある駅に￥が出る（回る￥は全部買えば独占）。「会社情報」で各社長の会社情報、「設定」で途中からスピードや年数を変えられる。毎月オートセーブされ、タイトルの「つづきから」で再開できる。<br>地図はドラッグで移動、ホイール・ピンチで拡大縮小。キーボード：Space＝サイコロ、C＝カード、X＝その他、←→＝行き先えらび、Enter＝決定、M＝全体マップ、F＝追尾、Y＝買えるかな、R＝順位、I＝会社情報、＋－＝ズーム</p>
 </template>
 
 <script type="module" src="game.js"></script>
