@@ -24,7 +24,9 @@ export const RULE = {
   DEST: { cands: 16, span: 2, spanSprint: 1, bands: 8 },
   // プラス・マイナス駅のスロット：基本の幅 × 季節の倍率 ×（1 + 年ごとの伸び ×（年−1））
   SLOT: { min: 200, max: 1600, step: 50, yearRate: 0.25 },
-  SEASON_MULT: { plus: { 春: 1, 夏: 1.8, 秋: 1, 冬: 0.5 }, minus: { 春: 1, 夏: 0.5, 秋: 1, 冬: 1.8 } },
+  SEASON_MULT: { plus: { 春: 1, 夏: 1.5, 秋: 1, 冬: 0.5 }, minus: { 春: 1, 夏: 0.5, 秋: 1, 冬: 1.5 } },
+  // ときどき何倍（本家と同じ形：プラス駅は4〜9月に2・3・5倍、マイナス駅は10〜3月に2・5・8・10倍になることがある）。p＝何倍かになる確率、k＝[倍, 重み]
+  SLOT_MULT: { plus: { months: [4, 5, 6, 7, 8, 9], p: 0.2, k: [[2, 60], [3, 30], [5, 10]] }, minus: { months: [10, 11, 12, 1, 2, 3], p: 0.2, k: [[2, 50], [5, 30], [8, 12], [10, 8]] } },
   CARD_UPGRADE_P: 0.3,     // 決算のたびにカード駅が上位に変わる確率（最大2段階）
   // 厄介者：付いて6か月たつと毎月25%で別の姿に変身（姿ごとの月数で戻る。game.js の IMP_KINDS）
   //   allowance：こゆき坊のおこづかい（持ち金の割合）／whirlRange：つむじ小僧が巻きこむ距離（マス）／breakP：なだれ入道が通った駅の物件をこわす確率
@@ -36,6 +38,8 @@ export const RULE = {
   // 福引き：[確率, 賞金(×年の伸び)]。1等は目的地の援助金より少し大きいくらい（前の3億円は1回で勝負が決まった）
   LOTTERY: [[0.06, 15000], [0.2, 3000], [0.4, 1000]],
   HOME_FEE: 0.1,           // 厄介者の本拠地：所持金の1割（最低1000万）
+  // お参り所（本家の精霊教会駅にあたる）：いらないカードはただでお祓い。お賽銭（×年の伸び）を納めると上カード駅のカードを1枚さずかる
+  SHRINE: { fee: 2000, yearRate: 0.2, cardLv: 1 },
   SPEED_FF: 0.18,          // CPU早送りの速さ
 };
 export const SEASON_OF = m => m >= 3 && m <= 5 ? '春' : m >= 6 && m <= 8 ? '夏' : m >= 9 && m <= 11 ? '秋' : '冬';
@@ -106,12 +110,17 @@ export const SPECIALS = [
   ...['和倉温泉', '小松空港', '金沢', '山中温泉', '輪島'].filter(has).map(n => ['lot', n]),
   ...['野々市', '穴水', '七尾', '大聖寺', '宇ノ気'].filter(has).map(n => ['dup', n]),
   ['home', has('尾小屋') ? '尾小屋' : MAP.stations[0][0]],
+  // 2026-12-17 に足した分（前からあるマスの場所が動かないよう、うしろに足す）：福引き所・写し所を5か所ずつ、お参り所（本家の精霊教会駅にあたる）を6か所
+  ...['宇出津', '志賀', '中能登', '松任', '粟津温泉'].filter(has).map(n => ['lot', n]),
+  ...['町野', '押水', '森本', '寺井', '小松'].filter(has).map(n => ['dup', n]),
+  ...[['三宮', '白山比咩神社'], ['気多', '気多大社'], ['那谷寺', '那谷寺'], ['門前', '總持寺祖院'], ['寺家', '須須神社'], ['香林坊', '尾山神社']].filter(([n]) => has(n)).map(([n, label]) => ['jinja', n, label]),
 ];
 export const SQ = {
   plus: { name: 'プラス駅', color: '#2a6fd6', sym: '＋' }, minus: { name: 'マイナス駅', color: '#d23a35', sym: '−' },
   card: { name: 'カード駅', color: '#f1c232', sym: '札' }, shop: { name: 'カード売り場', color: '#2f9a5a', sym: '店' },
   warp: { name: 'かくれ道', color: '#7b4bb5', sym: '渦' }, lot: { name: '福引き所', color: '#e2558f', sym: '福' },
   dup: { name: '写し所', color: '#1aa3a8', sym: '写' }, home: { name: 'ふぶき谷', color: '#2b2f45', sym: '谷' },
+  jinja: { name: 'お参り所', color: '#f4ead6', sym: '参', fg: '#c8372d' },
   st: { name: '駅', color: '#fffaf0', sym: '' },
 };
 // 給油できる駅（移動カードが満タンに戻る）
@@ -156,6 +165,9 @@ MAP.stations.forEach(([name, gx, gy, kana, city, basis, ps]) => {
 });
 MAP.cells.forEach(([gx, gy]) => nodeAt(gx, gy));
 MAP.links.forEach(([a, b]) => link(a, b));
+// 船の航路（本家の港駅と航路）：海の上のマスに sea＝航路の名前、両はしの駅に port
+export const SEA_ROUTES = (MAP.sea || []).map(([title, a, b, ids]) => ({ title, a: byName[a], b: byName[b], ids }));
+SEA_ROUTES.forEach(r => { r.ids.forEach(id => { nodes[id].sea = r.title; }); [r.a, r.b].forEach(id => { (nodes[id].port ??= []).push(r.title); }); });
 { const at = n => nodes[byName[n]]; NOTO_Y = at('押水').gy; OKU_Y = Math.max(at('穴水').gy, at('富来').gy); HAKU = at('尾小屋'); }
 export const STATION_IDS = nodes.filter(n => n.type === 'st').map(n => n.id);
 export function distFrom(s) {
@@ -168,10 +180,10 @@ export function distFrom(s) {
 const used = new Set();
 const nearPlain = st => {
   const d = distFrom(byName[st]);
-  return nodes.filter(n => n.type !== 'st' && !used.has(n.id) && d[n.id] >= 2).sort((a, b) => d[a.id] - d[b.id])[0].id;
+  return nodes.filter(n => n.type !== 'st' && !n.sea && !used.has(n.id) && d[n.id] >= 2).sort((a, b) => d[a.id] - d[b.id])[0].id;
 };
 SHOPS.forEach((s, i) => { const id = nearPlain(s.near); used.add(id); Object.assign(nodes[id], { type: 'shop', shop: i }); s.node = id; });
-SPECIALS.forEach(([t, st]) => { const id = nearPlain(st); used.add(id); nodes[id].type = t; });
+SPECIALS.forEach(([t, st, label]) => { const id = nearPlain(st); used.add(id); nodes[id].type = t; if (label) nodes[id].label = label; });
 export const WARPS = nodes.filter(n => n.type === 'warp').map(n => n.id);
 export const HOME = nodes.find(n => n.type === 'home').id;
 

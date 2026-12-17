@@ -166,6 +166,8 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .sl-title { font-weight: 900; margin: 4px 0 8px; }
 .sl-num { font: 400 clamp(2rem, 7vw, 3rem)/1.1 var(--f-title); background: rgba(0, 0, 0, .25); border-radius: 12px; padding: 6px 14px; font-variant-numeric: tabular-nums; }
 .sl-num.stop { animation: land .35s cubic-bezier(.3, 1.6, .5, 1); color: #ffe680; }
+.sl-mult { display: inline-block; margin: -2px 0 8px; padding: 2px 16px; border-radius: 999px; font: 400 1.6rem/1.2 var(--f-title); color: #3a2400; background: linear-gradient(#fff3b0, #f2b929); box-shadow: 0 0 0 3px #fff, 0 6px 18px rgba(0, 0, 0, .35); animation: land .45s cubic-bezier(.3, 1.8, .5, 1); }
+#slot.minus .sl-mult { color: #fff; background: linear-gradient(#5a1a1f, #1b0a0c); box-shadow: 0 0 0 3px #ff8a8a, 0 6px 18px rgba(0, 0, 0, .45); }
 #slot .ci-skip { position: static; display: block; margin-top: 8px; }
 #cutin.card { --tone: var(--kon); } #cutin.storm { --tone: #1d2742; }
 .ci-art .ic { font-size: 64px; }

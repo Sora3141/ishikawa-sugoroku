@@ -66,7 +66,7 @@ const pname = i => `<b style="color:${G.players[i].color}">${esc(G.players[i].na
 const plain = i => `<b>${esc(G.players[i].name)}</b>`;
 const avatar = (i, size = 40) => `<span class="ava" style="background:${G.players[i].color};width:${size}px;height:${size}px">${img('train' + G.players[i].art) || esc(G.players[i].name[0])}</span>`;
 const idx = p => G.players.indexOf(p);
-const sqName = n => n.type === 'st' ? n.name + '駅' : n.type === 'card' ? CARD_TABLE[n.lv].name : n.type === 'shop' ? SHOPS[n.shop].name : SQ[n.type].name;
+const sqName = n => n.type === 'st' ? n.name + '駅' : n.type === 'card' ? CARD_TABLE[n.lv].name : n.type === 'shop' ? SHOPS[n.shop].name : n.label ? `${SQ[n.type].name}（${n.label}）` : SQ[n.type].name;
 const sqColor = n => n.type === 'card' ? CARD_TABLE[n.lv].color : SQ[n.type].color;
 
 // ---------- 音（audio.js：Web Audio で鳴らすオリジナルの BGM・ジングル・効果音） ----------
@@ -133,17 +133,32 @@ function cutin({ tone = '', artHTML = '', title, body = '', ms = 1900 }) {
   });
 }
 // 数字が回って止まるスロット。sign は + か −
-function slot({ title, value, tone = '', artHTML = '', sign = '+' }) {
+// mult が 2 以上なら、止まったあとに「N倍！」の札が出て、数字が N 倍までのびる
+function slot({ title, value, tone = '', artHTML = '', sign = '+', mult = 1 }) {
   return new Promise(res => {
     const c = $('#slot');
     c.className = tone; c.hidden = false;
     c.innerHTML = `<div class="sl-art">${artHTML}</div><div class="sl-title">${title}</div><div class="sl-num">${sign}${fmt(0)}</div><span class="ci-skip">タップでとばす</span>`;
     const num = c.querySelector('.sl-num'), t0 = performance.now(), dur = 900 * speedNow();
     let done = false, timer;
-    const finish = () => { if (done) return; done = true; num.textContent = sign + fmt(value); num.classList.add('stop'); SFX[sign === '+' ? 'coin' : 'lose'](); timer = setTimeout(close, 900 * speedNow() + 150); };
+    let multDone = mult <= 1;
+    const finish = () => { if (done) return; done = true; num.textContent = sign + fmt(value); num.classList.add('stop'); SFX[sign === '+' ? 'coin' : 'lose'](); timer = setTimeout(multDone ? close : boost, (multDone ? 900 : 600) * speedNow() + 150); };
+    // 倍の段：札を出して数字をのばす
+    const boost = () => {
+      if (multDone) return; multDone = true; clearTimeout(timer);
+      const tag = document.createElement('div');
+      tag.className = 'sl-mult'; tag.textContent = `${mult}倍！`;
+      num.before(tag); num.classList.remove('stop'); void num.offsetWidth; num.classList.add('stop');
+      jingle(sign === '+' ? 'lucky' : 'miss');
+      const t1 = performance.now(), ms = 700 * speedNow();
+      const grow = now => { const e = 1 - (1 - Math.min(1, (now - t1) / ms)) ** 3; num.textContent = sign + fmt(round10(value + (value * mult - value) * e)); if (e < 1 && c.contains(num)) requestAnimationFrame(grow); };
+      requestAnimationFrame(grow);
+      setTimeout(() => { num.textContent = sign + fmt(value * mult); }, ms + 30);
+      timer = setTimeout(close, 1500 * speedNow() + 250);
+    };
     const close = () => { clearTimeout(timer); c.hidden = true; c.onclick = null; res(); };
-    log(`${title}　${sign}${fmt(value)}`);
-    c.onclick = () => (done ? close() : finish());
+    log(`${title}　${sign}${fmt(value)}${mult > 1 ? `×${mult}＝${sign}${fmt(value * mult)}` : ''}`);
+    c.onclick = () => (!done ? finish() : multDone ? close() : boost());
     const tick = now => {
       if (done) return;
       if (now - t0 >= dur) return finish();
@@ -793,7 +808,7 @@ function pickProp(p, title, list, sub) {
 function cpuTarget(p, ends) {
   const keys = [...ends.keys()];
   if (G.cpuLv === 0 && Math.random() < .35) return pick(keys);
-  const val = id => { const n = nodes[id]; return id === G.dest ? -100 : { plus: -2, card: -2, shop: -1, st: -1, lot: -1, dup: -1, warp: 0, minus: 2, home: 6 }[n.type]; };
+  const val = id => { const n = nodes[id]; return id === G.dest ? -100 : { plus: -2, card: -2, shop: -1, st: -1, lot: -1, dup: -1, jinja: p.cards.some(c => CARDS[c.id].kind === 'junk') ? -4 : -1, warp: 0, minus: 2, home: 6 }[n.type]; };
   return keys.sort((a, b) => G.dist[a] - G.dist[b] + (val(a) - val(b)) * (G.cpuLv === 2 ? 1.5 : 1))[0];
 }
 async function cpuTurn(p) {
@@ -848,17 +863,25 @@ function slotAmount(kind, s = season()) {
   const base = min + rnd(Math.floor((max - min) / step) + 1) * step;
   return round10(base * RULE.SEASON_MULT[kind][s] * yearMult(yearRate));
 }
+// ときどき何倍（RULE.SLOT_MULT）：その月に何倍かになるなら倍、ならないなら 1
+function slotMult(kind) {
+  const sm = RULE.SLOT_MULT[kind];
+  if (!sm.months.includes(G.month) || Math.random() >= sm.p) return 1;
+  let r = Math.random() * sm.k.reduce((a, [, w]) => a + w, 0);
+  for (const [k, w] of sm.k) if ((r -= w) < 0) return k;
+  return 1;
+}
 async function land(p) {
   const n = nodes[p.pos], i = idx(p);
   render();
   if (n.type === 'plus') {
-    const m = slotAmount('plus'); jingle('plus');
-    await slot({ title: `プラス駅（${season()}）`, value: m, tone: 'plus', artHTML: art('evBlue', '💰') });
-    p.money += m; board.fx(p.pos, '+' + fmt(m), 'plus'); log(`🟦${pname(i)}は${fmt(m)}もらった`);
+    const b = slotAmount('plus'), k = slotMult('plus'), m = b * k; jingle('plus');
+    await slot({ title: `プラス駅（${season()}）`, value: b, mult: k, tone: 'plus', artHTML: art('evBlue', '💰') });
+    p.money += m; board.fx(p.pos, '+' + fmt(m), 'plus'); log(`🟦${pname(i)}は${fmt(m)}もらった${k > 1 ? `（${k}倍）` : ''}`);
   } else if (n.type === 'minus' && season() === '冬' && Math.random() < RULE.GODS.fukuP) await fukunokami(p);
   else if (n.type === 'minus') {
-    const m = slotAmount('minus'); jingle('minus');
-    await slot({ title: `マイナス駅（${season()}）${season() === '冬' ? '・除雪費がかさむ' : ''}`, value: m, tone: 'minus', artHTML: art('evRed', '💸'), sign: '−' });
+    const b = slotAmount('minus'), k = slotMult('minus'), m = b * k; jingle('minus');
+    await slot({ title: `マイナス駅（${season()}）${season() === '冬' ? '・除雪費がかさむ' : ''}`, value: b, mult: k, tone: 'minus', artHTML: art('evRed', '💸'), sign: '−' });
     p.money -= m; board.fx(p.pos, '-' + fmt(m), 'minus'); log(`🟥${pname(i)}は${fmt(m)}払った`);
   } else if (n.type === 'card') { const id = drawCard(n.lv); await cardRoulette(id); await giveCard(p, id, 'msg'); }
   else if (n.type === 'shop') await cardShop(p, n.shop);
@@ -869,6 +892,7 @@ async function land(p) {
   } else if (n.type === 'lot') await lottery(p);
   else if (n.type === 'dup') await duplicate(p);
   else if (n.type === 'home') await impHome(p);
+  else if (n.type === 'jinja') await shrine(p, n);
   else if (n.type === 'st') {
     if (n.refuel) refuel(p);
     if (p.pos === G.dest) await arrive(p);
@@ -891,6 +915,27 @@ async function duplicate(p) {
   if (p.cpu) k = ok.sort((a, b) => CARDS[b[0].id].price - CARDS[a[0].id].price)[0][1];
   else k = await modal(mHead('写し所', 'カードを1枚えらぶと、同じものがもう1枚もらえる', '📋', 'var(--sora)') + `<div class="hand-grid">${p.cards.map((c, j) => cardFace(c, `data-k="${j}" ${CARDS[c.id].kind === 'junk' ? 'disabled' : ''}`)).join('')}</div>`, [['写さない', -1]], (b, close) => b.querySelectorAll('[data-k]').forEach(x => { x.onclick = () => close(+x.dataset.k); }), -1);
   if (k >= 0) await giveCard(p, p.cards[k].id);
+}
+// お参り所（本家の精霊教会駅にあたる）：いらないカードはただでお祓い、お賽銭でカードを1枚さずかる
+async function shrine(p, n) {
+  const i = idx(p), where = n.label || SQ.jinja.name, junk = p.cards.filter(c => CARDS[c.id].kind === 'junk');
+  if (junk.length) {
+    junk.forEach(c => p.cards.splice(p.cards.indexOf(c), 1)); SFX.card(); render();
+    log(`⛩${pname(i)}は${where}でお祓いを受け、${[...new Set(junk.map(c => CARDS[c.id].name))].join('・')}が消えた`);
+    await cutin({ tone: 'card', artHTML: '⛩', title: where, body: `お祓いを受けて、${[...new Set(junk.map(c => CARDS[c.id].name))].join('と')}がきれいに消えた`, ms: 1600 });
+  }
+  const fee = round10(RULE.SHRINE.fee * yearMult(RULE.SHRINE.yearRate));
+  const full = p.cards.length >= RULE.MAX_CARDS;
+  if (full || p.money < fee) {
+    if (!junk.length) await cutin({ tone: 'card', artHTML: '⛩', title: where, body: full ? '手札がいっぱいなので、お参りだけしていった' : `お賽銭の${fmt(fee)}が足りないので、お参りだけしていった`, ms: 1400 });
+    return;
+  }
+  const pay = p.cpu ? p.money >= fee * 3 && (G.cpuLv > 0 || Math.random() < .5)
+    : await modal(mHead(where, `お賽銭 ${fmt(fee)} を納めると、上カード駅のカードを1枚さずかる（持ち金 ${fmt(p.money)}）`, '⛩', '#c8372d'), [['やめておく', false], [`納める（${fmt(fee)}）`, true, 'primary']], null, false);
+  if (!pay) { log(`⛩${pname(i)}は${where}でお参りだけした`); return; }
+  p.money -= fee; board.fx(p.pos, '-' + fmt(fee), 'minus'); SFX.coin(); render();
+  log(`⛩${pname(i)}は${where}にお賽銭${fmt(fee)}を納めた`);
+  const id = drawCard(RULE.SHRINE.cardLv); await cardRoulette(id); await giveCard(p, id, 'msg');
 }
 async function impHome(p) {
   const fee = Math.max(1000, round10(Math.max(0, p.money) * RULE.HOME_FEE));
@@ -1532,7 +1577,7 @@ async function devilDrain(p) {
   log(`🥾${pname(i)}はいらないカードに${fmt(take)}取られた`);
   await cutin({ tone: 'storm', artHTML: cardIcon(bad[0].id), title: 'いらないカード', body: `${plain(i)}は${[...new Set(bad.map(c => CARDS[c.id].name))].join('と')}に<b class="hl">${fmt(take)}</b>取られた${gone.length ? `<br>${gone.join('・')}は消えた` : ''}`, ms: 1600 });
 }
-const SAVE_V = 2;   // 盤面（マスの並び）が変わったら上げる。古いセーブは「つづきから」に出さない
+const SAVE_V = 3;   // 盤面（マスの並び）が変わったら上げる。古いセーブは「つづきから」に出さない
 // オートセーブ（本家と同じく毎月）。月のはじめの状態を保存し、つづきはその月から
 const SAVE_KEYS = ['cands', 'destPools', 'mode', 'rankHist', 'cur', 'year', 'month', 'years', 'dest', 'from', 'bonus', 'imp', 'impKind', 'impAge', 'impStrong', 'drops', 'tennyo', 'hist', 'cpuLv'];
 function autosave() {

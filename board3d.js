@@ -4,6 +4,7 @@ import { nodes, adj, props, STATION_IDS, TERRAIN, SQ, CARD_TABLE, BIG, BOUNDS } 
 
 const [BX0, BY0, BX1, BY1] = BOUNDS;
 const CX = (BX0 + BX1) / 2, CZ = (BY0 + BY1) / 2, LAND = 0.62;   // 盤の中心（マス目）と、陸の上面の高さ
+const SEA_SQ = 0.2;                                   // 航路（海の上）のマスの高さ（海面は .02）
 const MW = BX1 - BX0, MH = BY1 - BY0;                 // 地図の広さ（マス）
 const CELL = 1.6;                                    // マスとマスの間隔（マスの大きさは変えずに間を広げる）
 const W = (gx, gy) => [(gx - CX) * CELL, (gy - CZ) * CELL];
@@ -205,6 +206,8 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     x.lineWidth = 1.7; x.beginPath(); TERRAIN.river.forEach(([gx, gy], i) => x[i ? 'lineTo' : 'moveTo'](gx, gy)); x.stroke();
   }), .6 * RES);
   const onLand = (x, y) => fAt(fIshi, x, y) > .5;    // 石川県（能登島をふくむ）
+  // 航路のうち、海面すれすれに浮かべるマス（low）。陸のとなりや岸の上のマスは桟橋として陸と同じ高さにし、その先で坂になって海へおりる
+  const low = nodes.map(n => !!n.sea && !onLand(n.gx, n.gy) && adj[n.id].every(v => nodes[v].sea));
   const onAny = (x, y) => fAt(fLand, x, y) > .5;     // 隣の県もふくむ
 
   // ---------- 起伏（山・丘・隣の県の山地。線路・駅・湖・川・海岸のまわりは平らにする） ----------
@@ -705,8 +708,8 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   const pick = a => a[Math.floor(rand() * a.length)];
 
   // ---------- 線路 ----------
-  const pairs = [];
-  nodes.forEach(n => adj[n.id].forEach(v => { if (v > n.id) pairs.push([n, nodes[v]]); }));
+  const pairs = [], seaPairs = [];
+  nodes.forEach(n => adj[n.id].forEach(v => { if (v > n.id) (low[n.id] || low[v] ? seaPairs : pairs).push([n, nodes[v]]); }));
   const TIES = [-.32, 0, .32];   // マスの間に見える枕木
   const bed = new THREE.InstancedMesh(box(CELL, .07, .44), flat('#8b8378'), pairs.length);
   const rails = new THREE.InstancedMesh(box(CELL, .05, .05), flat('#59606a'), pairs.length * 2);
@@ -722,6 +725,30 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     });
   }
   bed.receiveShadow = true; scene.add(bed, rails, ties);
+  // ---------- 船の航路（本家の港駅と航路）：海の上は白い点線。港の駅から海へおりるところは木の桟橋 ----------
+  {
+    const DASH = [-.5, -.17, .17, .5], hY = n => low[n.id] ? SEA_SQ + .07 : LAND + .16;
+    const dash = new THREE.InstancedMesh(box(.2, .03, .07), flat('#ffffff'), Math.max(1, seaPairs.length * DASH.length));
+    const deck = shadowy(new THREE.InstancedMesh(box(1, .06, .5), lam('#9a7552'), Math.max(1, seaPairs.length)));
+    const post = shadowy(new THREE.InstancedMesh(new THREE.CylinderGeometry(.045, .045, 1, 6), lam('#6e5238'), Math.max(1, seaPairs.length * 4)));
+    const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+    let nd = 0, nk = 0, np = 0;
+    seaPairs.forEach(([a, b]) => {
+      const [ax, az] = W(a.gx, a.gy), [bx, bz] = W(b.gx, b.gy), ay = hY(a), by = hY(b), yaw = Math.atan2(bz - az, bx - ax);
+      if (low[a.id] && low[b.id]) {   // 海の上：点線
+        DASH.forEach(o => { const u = .5 + o / CELL; e.set(0, -yaw, 0); q.setFromEuler(e); M.compose(new THREE.Vector3(ax + (bx - ax) * u, .05, az + (bz - az) * u), q, new THREE.Vector3(1, 1, 1)); dash.setMatrixAt(nd++, M); });
+      } else {                // 港の駅から海へ：坂になった桟橋と、それを支える杭
+        const len = Math.hypot(bx - ax, by - ay, bz - az), pitch = Math.atan2(by - ay, Math.hypot(bx - ax, bz - az));
+        e.set(0, -yaw, pitch, 'YXZ'); q.setFromEuler(e);
+        M.compose(new THREE.Vector3((ax + bx) / 2, (ay + by) / 2 - .06, (az + bz) / 2), q, new THREE.Vector3(len, 1, 1)); deck.setMatrixAt(nk++, M);
+        [.3, .7].forEach(u => [-.22, .22].forEach(o => {
+          const x = ax + (bx - ax) * u - Math.sin(yaw) * o, z = az + (bz - az) * u + Math.cos(yaw) * o, top = ay + (by - ay) * u - .08;
+          M.compose(new THREE.Vector3(x, top / 2, z), new THREE.Quaternion(), new THREE.Vector3(1, Math.max(.05, top), 1)); post.setMatrixAt(np++, M);
+        }));
+      }
+    });
+    dash.count = nd; deck.count = nk; post.count = np; scene.add(dash, deck, post);
+  }
 
   // ---------- マス（種類ごとにまとめて描く。上面に記号の絵） ----------
   function symTex(bg, sym, fg = '#fff') {
@@ -738,12 +765,15 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     });
   }
   // 本家と同じく、プラス（青）・マイナス（赤）・カード（黄）のマスは字を書かず色だけで見分ける。このゲームで足したマスは字を残す
-  const SQ_KINDS = { plus: { ...SQ.plus, sym: '' }, minus: { ...SQ.minus, sym: '' }, shop: SQ.shop, warp: SQ.warp, lot: SQ.lot, dup: SQ.dup, home: SQ.home,
+  const SQ_KINDS = { plus: { ...SQ.plus, sym: '' }, minus: { ...SQ.minus, sym: '' }, shop: SQ.shop, warp: SQ.warp, lot: SQ.lot, dup: SQ.dup, home: SQ.home, jinja: SQ.jinja,
     card0: { color: CARD_TABLE[0].color, sym: '' }, card1: { color: CARD_TABLE[1].color, sym: '上' }, card2: { color: CARD_TABLE[2].color, sym: '特' } };
   const sqGeo = box(.72, .12, .72), sqMesh = {};
   // マスの下の白い台（タイルの縁どり）
   const sqBase = shadowy(new THREE.InstancedMesh(box(.86, .05, .86), flat('#f4ecd9'), nodes.length), false, true);
   scene.add(sqBase);
+  // 海の上のマスを浮かべるいかだ（丸太の色）
+  const raft = shadowy(new THREE.InstancedMesh(box(1.02, .08, 1.02), lam('#8a6a4c'), Math.max(1, low.filter(Boolean).length)), false, true);
+  scene.add(raft);
   for (const k in SQ_KINDS) {
     const { color, sym, fg } = SQ_KINDS[k], side = flat(new THREE.Color(color).multiplyScalar(.7));
     const top = lam('#ffffff', { map: symTex(color, sym, fg) });
@@ -755,12 +785,15 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     nodes.forEach(n => { if (n.type === 'st') return; const k = n.type === 'card' ? 'card' + n.lv : n.type; (buckets[k] ??= []).push(n); });
     for (const k in sqMesh) {
       const list = buckets[k] || [];
-      list.forEach((n, i) => { const [x, z] = W(n.gx, n.gy); M.makeTranslation(x, LAND + .1, z); sqMesh[k].setMatrixAt(i, M); });
+      list.forEach((n, i) => { const [x, z] = W(n.gx, n.gy); M.makeTranslation(x, low[n.id] ? SEA_SQ : LAND + .1, z); sqMesh[k].setMatrixAt(i, M); });
       sqMesh[k].count = list.length; sqMesh[k].instanceMatrix.needsUpdate = true;
     }
     let b = 0;
-    nodes.forEach(n => { if (n.type === 'st') return; const [x, z] = W(n.gx, n.gy); M.makeTranslation(x, LAND + .025, z); sqBase.setMatrixAt(b++, M); });
+    nodes.forEach(n => { if (n.type === 'st') return; const [x, z] = W(n.gx, n.gy); M.makeTranslation(x, low[n.id] ? SEA_SQ - .075 : LAND + .025, z); sqBase.setMatrixAt(b++, M); });
     sqBase.count = b; sqBase.instanceMatrix.needsUpdate = true;
+    let r = 0;
+    nodes.forEach(n => { if (!low[n.id]) return; const [x, z] = W(n.gx, n.gy); M.makeTranslation(x, SEA_SQ - .12, z); raft.setMatrixAt(r++, M); });
+    raft.count = r; raft.instanceMatrix.needsUpdate = true;
   }
 
   // ---------- 駅（石の基壇・ホーム・窓と扉のある駅舎・切妻屋根。屋根が金色の駅は給油駅。大きな駅には時計塔） ----------
@@ -855,7 +888,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   // ---------- 海の上を通る線路の橋脚 ----------
   {
     const spots = [];
-    nodes.forEach(n => { if (!onLand(n.gx, n.gy)) spots.push([n.gx, n.gy]); adj[n.id].forEach(v => { const m = nodes[v]; if (v > n.id && !onLand((n.gx + m.gx) / 2, (n.gy + m.gy) / 2)) spots.push([(n.gx + m.gx) / 2, (n.gy + m.gy) / 2]); }); });
+    nodes.forEach(n => { if (low[n.id]) return; if (!onLand(n.gx, n.gy)) spots.push([n.gx, n.gy]); adj[n.id].forEach(v => { const m = nodes[v]; if (v > n.id && !low[v] && !onLand((n.gx + m.gx) / 2, (n.gy + m.gy) / 2)) spots.push([(n.gx + m.gx) / 2, (n.gy + m.gy) / 2]); }); });
     const pier = shadowy(new THREE.InstancedMesh(box(.5, 1, .16), stoneMat, Math.max(1, spots.length)));
     const M = new THREE.Matrix4(), q = new THREE.Quaternion();
     spots.forEach(([gx, gy], i) => { const [x, z] = W(gx, gy); M.compose(new THREE.Vector3(x, LAND / 2, z), q, new THREE.Vector3(1, LAND, 1)); pier.setMatrixAt(i, M); });
@@ -1146,9 +1179,50 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     if (kind === 'ryusei') addStarTrail(tail, anim);
     return { lead, tail, anim, gap: (BODY[kind || 'train'] * 1.2 * CAR_L) + .07 };
   }
+  // ---------- 航路を行く船（白い船体に赤い船底、持ち主の色の煙突と屋根） ----------
+  function makeShip(color) {
+    const g = new THREE.Group(), body = new THREE.Group(), anim = [];
+    g.scale.set(1 / (1.2 * CAR_W), 1 / 1.2, 1 / (1.2 * CAR_L));   // 列車の拡大（carScale）を打ち消して、ここの寸法そのままに
+    g.add(body);
+    const add = (geo, mat, x, y, z) => { const m = shadowy(new THREE.Mesh(geo, mat), true, false); m.position.set(x, y, z); body.add(m); return m; };
+    const white = flat('#f6f4ee'), red = flat('#b8343b'), col = flat(color);
+    add(box(.5, .1, .92), red, 0, .02, -.04);                       // 船底
+    add(box(.54, .12, .96), white, 0, .13, -.04);                   // 船体
+    const bow = add(new THREE.CylinderGeometry(.27, .27, .22, 3, 1), white, 0, .08, .44);   // とがった船首（三角柱）
+    bow.rotation.y = Math.PI / 6; bow.scale.set(1, 1, 1.5);
+    add(box(.55, .03, .97), col, 0, .2, -.04);                      // 持ち主の色の帯
+    add(box(.4, .17, .46), white, 0, .3, -.12);                     // 客室
+    add(box(.41, .06, .47), glassM, 0, .33, -.12);                  // 窓
+    add(box(.44, .03, .5), col, 0, .4, -.12);                       // 屋根
+    add(box(.26, .1, .18), white, 0, .46, .02);                     // 操舵室
+    add(box(.27, .04, .19), glassM, 0, .47, .02);
+    add(new THREE.CylinderGeometry(.06, .075, .2, 10), col, 0, .5, -.24);   // 煙突
+    add(new THREE.CylinderGeometry(.062, .062, .04, 10), flat('#26282c'), 0, .61, -.24);
+    // 船のうしろの白い波
+    const foam = new THREE.Mesh(new THREE.PlaneGeometry(.5, .9), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .55, depthWrite: false }));
+    foam.rotation.x = -Math.PI / 2; foam.position.set(0, -.02, -.9); g.add(foam);
+    anim.push(t => { body.rotation.z = Math.sin(t * 2.1) * .05; body.rotation.x = Math.sin(t * 1.4) * .03; body.position.y = Math.sin(t * 2.6) * .015; foam.material.opacity = .35 + Math.sin(t * 5) * .15; });
+    g.userData.anim = anim;
+    return g;
+  }
+  // 航路に入ると船に乗りかえ、港で列車にもどる（急行カードの乗りかえは覚えておく）
+  function setShip(i, on) {
+    const t = tokens[i]; if (!t || !!t.onSea === on) return;
+    t.onSea = on;
+    if (on) { const s = makeShip(t.color); t.g.clear(); t.g.add(s); t.tail.clear(); t.anim = s.userData.anim; }
+    else {
+      const c = makeCars(t.vehicle, t.color);
+      t.g.clear(); [...c.lead.children].forEach(x => t.g.add(x));
+      t.tail.clear(); [...c.tail.children].forEach(x => t.tail.add(x));
+      t.anim = c.anim; t.gap = c.gap; placeTail(t);
+    }
+    puff(t.g.position.clone().setY(t.g.position.y + .2), 10, .6);
+  }
+  const seaSeg = (a, b) => b === undefined ? low[a] : !!(nodes[a].sea && nodes[b].sea && (low[a] || low[b]));   // 桟橋から海へおりる坂からが船
   // 乗り物を替える（kind が null ならふだんの電車にもどす）
   function setVehicle(i, kind) {
     const t = tokens[i]; if (!t || (t.vehicle || null) === (kind || null)) return;
+    if (t.onSea) { t.vehicle = kind || null; return; }   // 船の上では、港に着いてから乗りかえる
     const c = makeCars(kind || null, t.color);
     t.g.clear(); [...c.lead.children].forEach(x => t.g.add(x));
     t.tail.clear(); [...c.tail.children].forEach(x => t.tail.add(x));
@@ -1173,7 +1247,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   }
   // ---------- 線路の上を走る ----------
   // コマはいつもレールの中心線の上にいる。同じマスに何台かいるときは、線路の上に前後に並ぶ（あとから来た列車はうしろで止まる）
-  const railY = id => LAND + (nodes[id].type === 'st' ? .2 : .16);
+  const railY = id => low[id] ? SEA_SQ + .06 : LAND + (nodes[id].type === 'st' ? .2 : .16);
   const center = id => { const n = nodes[id], [x, z] = W(n.gx, n.gy); return new THREE.Vector3(x, railY(id), z); };
   const dirOf = (a, b) => { const p = center(a), q = center(b); return new THREE.Vector3(Math.sign(q.x - p.x), 0, Math.sign(q.z - p.z)); };
   const headingVec = yaw => new THREE.Vector3(Math.round(Math.sin(yaw)), 0, Math.round(Math.cos(yaw)));
@@ -1206,7 +1280,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     return links.length ? links[0].clone().negate() : h;
   }
   function placeToken(i, id) {
-    const t = tokens[i]; t.node = id;
+    const t = tokens[i]; t.node = id; setShip(i, low[id]);
     const sp = parkSpot(i, id, restHeading(t, id));
     t.pos.copy(sp.pos); t.g.position.copy(t.pos); t.g.rotation.y = yawOf(sp.head);
     t.trail = backWalk(id, sp.pos, sp.head); placeTail(t);
@@ -1250,6 +1324,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   }
   // 逆向きに走り出すときは、2両目が先頭になる（前後を入れかえる。両はしに運転席があるので見た目はそのまま）
   function reverseCars(t) {
+    if (t.onSea) { t.g.rotation.y += Math.PI; return; }   // 船はその場で向きを変える
     const tp = t.tail.position.clone(), back = [];
     let acc = 0;
     for (let k = 0; k < t.trail.length; k++) { if (k) acc += t.trail[k].distanceTo(t.trail[k - 1]); if (acc > t.gap) break; back.push(t.trail[k].clone()); }
@@ -1285,6 +1360,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     const from = t.node, ids = [from, ...path];
     const endHead = dirOf(ids.at(-2), ids.at(-1));
     t.moving = true;
+    setShip(i, seaSeg(from, path[0]));
     const d0 = path[0] !== from ? dirOf(from, path[0]) : null;   // 最初に進む向き
     if (d0 && d0.dot(new THREE.Vector3(Math.sin(t.g.rotation.y), 0, Math.cos(t.g.rotation.y))) < -.5) reverseCars(t);   // 車体の向きと逆なら前後を入れかえる
     const spot = parkSpot(i, path.at(-1), endHead), end = spot.pos;
@@ -1333,7 +1409,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
           t.g.rotation.y = yaw;
         }
         lastD = d;
-        while (next < path.length && (at[next] <= d + 1e-4 || s >= T)) { t.node = path[next]; onStep?.(next); next++; }
+        while (next < path.length && (at[next] <= d + 1e-4 || s >= T)) { t.node = path[next]; setShip(i, seaSeg(path[next], path[next + 1])); onStep?.(next); next++; }
         if (s < T) requestAnimationFrame(tick);
         else { t.moving = false; t.g.position.copy(end); t.pos.copy(end); pushTrail(t, end); t.g.rotation.y = yawOf(spot.head); res(); }
       };
@@ -1572,8 +1648,9 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     IMP.aura.visible = IMP.storm > .02; IMP.aura.rotation.y = t * 2.2 * (L.spin || 1);
     setFace(face);
     IMP.g.position.copy(IMP.pos).setY(IMP.pos.y + lift);
-    const hgt = Math.max(0, IMP.g.position.y - LAND - .19);
-    impShadow.position.set(IMP.g.position.x, LAND + .19, IMP.g.position.z); impShadow.scale.setScalar(IMP.scale * extra * Math.max(.3, 1 - hgt * .15)); impShadow.material.opacity = .35 / (1 + hgt * .5);
+    const baseY = IMP.pos.y - .5;   // ついている列車の線路の高さ − .16（陸なら LAND、航路なら海面近く）
+    const hgt = Math.max(0, IMP.g.position.y - baseY - .19);
+    impShadow.position.set(IMP.g.position.x, baseY + .19, IMP.g.position.z); impShadow.scale.setScalar(IMP.scale * extra * Math.max(.3, 1 - hgt * .15)); impShadow.material.opacity = .35 / (1 + hgt * .5);
     IMP.g.scale.setScalar(IMP.scale * extra);
     IMP.g.rotation.y = Math.atan2(camera.position.x - IMP.g.position.x, camera.position.z - IMP.g.position.z) + spin;
     IMP.body.rotation.z = bodyTilt; IMP.armL.rotation.z = armL; IMP.armR.rotation.z = armR;
@@ -1592,10 +1669,10 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
       const m = new THREE.Mesh(dropGeo[d.kind], dropMats[d.kind]); m.castShadow = true;
       if (d.kind === 'money') m.rotation.x = Math.PI / 2;
       if (d.kind === 'prop') m.rotation.z = Math.PI / 2;
-      m.userData = { x: x + (k - 1) * .3, z, ph: Math.random() * 6 }; dropGroup.add(m);
+      m.userData = { x: x + (k - 1) * .3, z, y: railY(d.st) + .54, ph: Math.random() * 6 }; dropGroup.add(m);
     });
   }
-  function dropTick(t) { dropGroup.children.forEach(m => { const u = m.userData; m.position.set(u.x, LAND + .7 + Math.sin(t * 2 + u.ph) * .08, u.z); m.rotation.y = t * 1.5 + u.ph; }); }
+  function dropTick(t) { dropGroup.children.forEach(m => { const u = m.userData; m.position.set(u.x, u.y + Math.sin(t * 2 + u.ph) * .08, u.z); m.rotation.y = t * 1.5 + u.ph; }); }
 
   // ---------- 目的地（光の柱と旗） ----------
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(.5, .5, 9, 24, 1, true), new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: .22, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
@@ -1624,11 +1701,11 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
       m.visible = k < list.length;
       if (!m.visible) return;
       const n = nodes[list[k]], [x, z] = W(n.gx, n.gy);
-      m.position.set(x, LAND + .3, z); m.userData.sel = list[k] === sel;
+      m.position.set(x, railY(list[k]) + .14, z); m.userData.sel = list[k] === sel;
     });
     const M = new THREE.Matrix4(), pts = (path || []).slice(1);
     dots.count = Math.min(80, pts.length);
-    pts.slice(0, 80).forEach((id, k) => { const n = nodes[id], [x, z] = W(n.gx, n.gy); M.makeTranslation(x, LAND + .2, z); dots.setMatrixAt(k, M); });
+    pts.slice(0, 80).forEach((id, k) => { const n = nodes[id], [x, z] = W(n.gx, n.gy); M.makeTranslation(x, railY(id) + .04, z); dots.setMatrixAt(k, M); });
     dots.instanceMatrix.needsUpdate = true;
   }
   const clearCandidates = () => setCandidates([], -1, []);
@@ -1790,7 +1867,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     if (Q.shadows) { sun.target.position.copy(cam.target); sun.position.copy(cam.target).add(new THREE.Vector3(-13, 16, 7)); }
     const t = now / 1000;
     tokens.forEach((tk, i) => {
-      if (i === curPlayer) { tk.ring.position.set(tk.g.position.x, LAND + .23, tk.g.position.z); tk.ring.scale.setScalar(1 + Math.sin(t * 5) * .08); }
+      if (i === curPlayer) { tk.ring.position.set(tk.g.position.x, tk.g.position.y + .07, tk.g.position.z); tk.ring.scale.setScalar(1 + Math.sin(t * 5) * .08); }
       toScreen(tk.g.position.clone().setY(tk.g.position.y + .75), tk.tag, .6, 1);
       tk.anim.forEach(f => f(t));
     });

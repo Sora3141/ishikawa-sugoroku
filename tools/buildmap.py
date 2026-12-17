@@ -364,6 +364,60 @@ for _ in range(RING_N):
 print('小さな輪', rings, ' 輪から遠いまま', len(cand))
 print('抜け道', loops, '（行き止まり', len(dead), 'から）  長い一本道に', chains, '普通マス', len(route))
 
+# ---------- 船の航路（本家の港駅と航路にあたる） ----------
+# 港の駅どうしを、海の上のマスでつなぐ。陸を回るより近い。航路のマスもふつうのマス（青・赤・黄）。
+# 端の駅は候補から、海の道がいちばん短くなる組をえらぶ。港の駅のそば（SEA_PORT マス以内）だけ陸を通ってよい
+SEA_ROUTES = [
+    ('七尾北湾の渡し', ['曲町', '能登島', '能登向田', '能登野崎', '祖母ヶ浦', '能登小浦'], ['穴水']),
+    ('能登内浦の航路', ['七尾', '鵜浦', '能登小浦', '能登野崎'], ['宇出津']),
+    ('北前船の航路', ['金石', '金沢港', '大野'], ['福浦']),
+    ('加賀の北前船の航路', ['橋立'], ['安宅']),
+]
+SEA_PORT = 3
+OTHER = [T['toyama'], T['fukui'], T['gifu']]
+name_idx = {p['name']: i for i, p in enumerate(places)}
+def sea_path(a, b):
+    A, Bc = places[a]['cell'], places[b]['cell']
+    near_end = lambda c: max(abs(c[0] - A[0]), abs(c[1] - A[1])) <= SEA_PORT or max(abs(c[0] - Bc[0]), abs(c[1] - Bc[1])) <= SEA_PORT
+    def ok(n):
+        if not (OX <= n[0] < OX + GW and OY <= n[1] < OY + GH): return None
+        if n == Bc: return 1
+        if n in route or n in station_cell: return None
+        x, y = n[0] / S, n[1] / S
+        if cells.get(n) == 'land':
+            return 1 if near_end(n) else None
+        if in_lake(x, y) or any(in_poly(x, y, o) for o in OTHER): return None
+        return 1 + (.6 if min(poly_dist(x, y, ISH), poly_dist(x, y, NJ)) < .45 else 0)
+    dist = {(A, -1): 0}; prev = {}; pq = [(0, A, -1)]; goal = None
+    while pq:
+        d, c, dr = heapq.heappop(pq)
+        if d > dist.get((c, dr), 1e9): continue
+        if c == Bc: goal = (c, dr); break
+        for k, (dx, dy) in enumerate(NB):
+            n = (c[0] + dx, c[1] + dy); w = ok(n)
+            if w is None: continue
+            if dr >= 0 and dr != k: w += .3
+            if d + w < dist.get((n, k), 1e9): dist[(n, k)] = d + w; prev[(n, k)] = (c, dr); heapq.heappush(pq, (d + w, n, k))
+    if goal is None: return None
+    path = []; st = goal
+    while st in prev: path.append(st[0]); st = prev[st]
+    path.append(A); return path[::-1]
+sea_routes = []
+for title, As, Bs in SEA_ROUTES:
+    best = None
+    for an in As:
+        for bn in Bs:
+            if an not in name_idx or bn not in name_idx: continue
+            pth = sea_path(name_idx[an], name_idx[bn])
+            if pth and (best is None or len(pth) < len(best[2])): best = (an, bn, pth)
+    if best is None: print('航路が引けない', title); continue
+    an, bn, pth = best
+    before = net_dist(name_idx[an], name_idx[bn])
+    for c in pth[1:-1]: route.setdefault(c, True)
+    for u, v in zip(pth, pth[1:]): links.add(tuple(sorted([node_of(u), node_of(v)], key=str)))
+    sea_routes.append((title, an, bn, pth[1:-1]))
+    print(f'航路 {title}：{an}→{bn} {len(pth) - 1}マス（陸では {before}）')
+
 # ---------- 山（道から離れた内陸に） ----------
 occ = set(route) | set(station_cell)
 def near_occ(c, r):
@@ -407,6 +461,7 @@ out = {
     'cells': [list(c) for c in cell_list],
     'links': sorted([nid(a), nid(b)] for a, b in links),
     'terrain': TER,
+    'sea': [[title, an, bn, [cidx[c] for c in cs if cells.get(c) != 'land']] for title, an, bn, cs in sea_routes],   # 海の上のマスだけ（港のそばの陸のマスはふつうのマス）
 }
 with open(f'{ROOT}/map.js', 'w') as f:
     f.write('// tools/buildmap.py が作った盤面（手で直さない）\nexport const MAP = ')
@@ -436,8 +491,9 @@ for m in mountains:
 pos = {i: places[i]['cell'] for i in range(len(places))} | {cidx[c]: c for c in cell_list}
 for a, b in out['links']:
     (x0, y0), (x1, y1) = px(pos[a]), px(pos[b]); d.line([x0 + k / 2, y0 + k / 2, x1 + k / 2, y1 + k / 2], fill='#555', width=2)
+sea_cells = {c for *_, cs in sea_routes for c in cs}
 for c in cell_list:
-    x, y = px(c); d.rectangle([x + 2, y + 2, x + k - 3, y + k - 3], fill='#2a6fd6')
+    x, y = px(c); d.rectangle([x + 2, y + 2, x + k - 3, y + k - 3], fill='#ffffff' if c in sea_cells else '#2a6fd6')
 for p in places:
     x, y = px(p['cell']); d.rectangle([x, y, x + k - 1, y + k - 1], fill='#fff', outline='#c23b2e')
 img.save(f'{ROOT}/tools/map_preview.png')
