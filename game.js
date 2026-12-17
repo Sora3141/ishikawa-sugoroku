@@ -199,7 +199,7 @@ function render() {
     board.setStation(id, { pips: ps.map(q => q.owner >= 0 ? G.players[q.owner].color : ''), mono: mono ? G.players[o].color : null });
   });
   board.setImp(G.imp, G.impKind);
-  board.setDrops(G.drops.map(d => ({ st: d.st, kind: d.money ? 'money' : d.card ? 'card' : 'prop' })));
+  board.setDrops(G.drops.map(d => ({ st: d.st, kind: d.money != null ? 'money' : d.card ? 'card' : 'prop' })));
   buyMarks();
 }
 
@@ -248,6 +248,10 @@ const stationHead = (st, sub) => {
   const n = nodes[st], info = [n.city, n.basis].filter(Boolean).map(esc).join('・');
   return mHead(`${n.name}駅`, info ? `${info}<br>${sub}` : sub, lmArt(n.name), 'var(--kon)');
 };
+// 元が取れるまでの目安と、その種類に臨時収入が入る月（季節のイベント）
+const payback = q => { const y = 100 / q.rate; return y < 1.5 ? '1年ほどで元が取れる' : `約${Math.round(y)}年で元が取れる`; };
+const peakMonths = q => Object.entries(EVENTS).filter(([, e]) => e.cats?.includes(q.cat) && (e.area !== 'noto' || inNoto(nodes[q.st]))).map(([m]) => +m)
+  .sort((a, b) => (a + 8) % 12 - (b + 8) % 12).map(m => `${m}月`).join('・');
 function buyProp(p, q, price = q.price) {
   p.money -= price; q.owner = idx(p); SFX.buy();
   log(`🏠${pname(idx(p))}が${nodes[q.st].name}の${q.name}を${fmt(price)}で買った`);
@@ -293,8 +297,8 @@ async function stationShop(p, st) {
         <span class="sh-boss">${esc(p.name)}<small>社長</small></span><span class="sh-lbl">持ち金</span><strong class="sh-money ${p.money < 0 ? 'debt' : ''}">${fmt(p.money)}</strong></div>
       <ul class="shop-list">${rows}</ul>
       <div class="shop-info">
-        <div class="si-name"><b>${esc(q.name)}</b><span>${catChip(q.cat)}${q.cat}物件・${status}</span></div>
-        <div class="si-yield">予想収益<span class="dots-line"></span><b>${fmt(q.price * q.rate / 100)}</b>！<small>（毎年3月の決算。独占なら${RULE.MONO_MULT}倍）</small></div>
+        <div class="si-name"><b>${esc(q.name)}</b><span>${catChip(q.cat)}${q.cat}物件${peakMonths(q) ? `（稼ぎどき ${peakMonths(q)}）` : ''}・${status}</span></div>
+        <div class="si-yield">予想収益<span class="dots-line"></span><b>${fmt(q.price * q.rate / 100)}</b>！<small>（毎年3月の決算・${payback(q)}。独占なら${RULE.MONO_MULT}倍）</small></div>
         <div class="si-meta">${meter}　${free ? (bulk.length ? `まとめ買いなら ${bulk.length}件・${fmt(bulkSum)}${bulk.length === free && canMono(st, me) ? '<b>→ 独占できる！</b>' : ''}` : 'いまの所持金で買える物件はない') : '売り出し中の物件はない'}
           ${sel.size ? `<br><b>えらんだ ${sel.size}件・${fmt(picked)}</b>（買ったあと ${fmt(p.money - picked)}）` : ''}</div>
       </div>
@@ -1222,7 +1226,7 @@ async function mischief(p) {
   if (kind === 'scatter') {
     const dd = distFrom(p.pos), spots = STATION_IDS.filter(s => dd[s] >= 2 && dd[s] <= RULE.IMP.scatterRange), lost = [];
     const m = round10(Math.max(0, p.money) * RULE.IMP.scatterMoney);
-    if (m > 0) { p.money -= m; const k = 2 + rnd(3); for (let j = 0; j < k; j++) G.drops.push({ st: pick(spots), money: round10(m / k) }); lost.push(fmt(m)); }
+    if (m > 0) { p.money -= m; const k = 2 + rnd(3); for (let j = 0; j < k; j++) if (round10(m / k) > 0) G.drops.push({ st: pick(spots), money: round10(m / k) }); lost.push(fmt(m)); }
     const cs = p.cards.map((c, k) => [c, k]).filter(([c]) => CARDS[c.id].kind !== 'junk').sort(() => Math.random() - .5).slice(0, 1 + rnd(2));
     cs.sort((a, b) => b[1] - a[1]).forEach(([c, k]) => { p.cards.splice(k, 1); G.drops.push({ st: pick(spots), card: c.id }); lost.push(CARDS[c.id].name); });
     const q = own.sort(() => Math.random() - .5)[0];
@@ -1237,7 +1241,7 @@ function pickDrops(p) {
   if (!here.length) return;
   const i = idx(p), got = [];
   here.forEach(d => {
-    if (d.money) { p.money += d.money; got.push(fmt(d.money)); }
+    if (d.money != null) { p.money += d.money; got.push(fmt(d.money)); }
     else if (d.card) { if (p.cards.length >= RULE.MAX_CARDS) return; p.cards.push(newCard(d.card)); got.push(CARDS[d.card].name); }
     else { const q = props[d.prop]; if (q.owner < 0) { q.owner = i; got.push(`${nodes[q.st].name}の${q.name}`); } }
     G.drops.splice(G.drops.indexOf(d), 1);
