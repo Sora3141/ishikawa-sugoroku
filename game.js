@@ -1025,12 +1025,14 @@ async function announceDest(first) {
 }
 async function arrive(p) {
   const i = idx(p), reached = G.dest;
-  if (p.money < 0 && RULE.DEBT_ON_ARRIVAL === 'wipe') { log(`📜${pname(i)}の借金 ${fmt(-p.money)} は帳消しになった`); p.money = 0; }
   jingle('goal');
   await cutin({ tone: 'gold', artHTML: art('evGoal', '🎉'), title: `${nodes[reached].name}駅に一番乗り！`, body: `${plain(i)}が援助金を受け取る` });
   const flag = p.fx.tora, bonus = G.bonus * (flag ? 2 : 1); p.fx.tora = false;
   await slot({ title: flag ? '援助金（大漁旗で2倍！）' : '援助金', value: bonus, tone: 'gold', artHTML: art('evGoal', '🎉') });
-  p.money += bonus; render();
+  p.money += bonus;
+  // 本家と同じく、援助金を受け取ってもまだ借金が残るなら、その分は帳消し
+  if (p.money < 0 && RULE.DEBT_ON_ARRIVAL === 'wipe') { log(`📜${pname(i)}の援助金で返しきれない借金 ${fmt(-p.money)} は帳消しになった`); p.money = 0; }
+  render();
   // 目的地からいちばん遠い人にふぶき小僧が付く
   const dd = distFrom(reached), others = G.players.map((_, j) => j).filter(j => j !== i);
   const far = Math.max(...others.map(j => dd[G.players[j].pos]));
@@ -1506,10 +1508,11 @@ async function devilDrain(p) {
   log(`🥾${pname(i)}はいらないカードに${fmt(take)}取られた`);
   await cutin({ tone: 'storm', artHTML: cardIcon(bad[0].id), title: 'いらないカード', body: `${plain(i)}は${[...new Set(bad.map(c => CARDS[c.id].name))].join('と')}に<b class="hl">${fmt(take)}</b>取られた${gone.length ? `<br>${gone.join('・')}は消えた` : ''}`, ms: 1600 });
 }
+const SAVE_V = 2;   // 盤面（マスの並び）が変わったら上げる。古いセーブは「つづきから」に出さない
 // オートセーブ（本家と同じく毎月）。月のはじめの状態を保存し、つづきはその月から
 const SAVE_KEYS = ['cands', 'rankHist', 'cur', 'year', 'month', 'years', 'dest', 'from', 'bonus', 'imp', 'impKind', 'impAge', 'impStrong', 'drops', 'tennyo', 'hist', 'cpuLv'];
 function autosave() {
-  store.set('save', { v: 1, at: Date.now(), speed: SPEED, g: Object.fromEntries(SAVE_KEYS.map(k => [k, G[k]])),
+  store.set('save', { v: SAVE_V, at: Date.now(), speed: SPEED, g: Object.fromEntries(SAVE_KEYS.map(k => [k, G[k]])),
     players: G.players.map(({ shown, ...p }) => p), owners: props.map(q => q.owner), cardLv: nodes.map(n => n.type === 'card' ? n.lv : 0) });
 }
 async function loop() {
@@ -1581,36 +1584,190 @@ function autoQuality() {
 }
 
 // ---------- タイトル・設定画面 ----------
-const DEF = { slots: [['あなた', 'human'], ['CPU加賀', 'cpu'], ['CPU能登', 'cpu'], ['プレイヤー4', 'none']], years: 3, speed: 1, cpuLv: 1 };
+// 本家と同じ順に進む：タイトル（ボタンを押してね）→ 遊び方（ひとりで・みんなで）→ モード（いつもの・3年決戦）→ 年数 → 社長の登録 → 確認 → 出発
+// 窓はゲーム中のコマンド窓と同じ見た目。↑↓でえらび、←→で値をかえ、Enterで決定、Escでもどる（マウス・タップでも同じ）
+const DEF = { slots: [['あなた', 'human'], ['CPU加賀', 'cpu'], ['CPU能登', 'cpu'], ['プレイヤー4', 'none']], years: 3, speed: 1, cpuLv: 1, style: 'solo', mode: 'normal' };
 const cfg = { ...DEF, ...store.get('setup', {}) };
+const SPRINT = { years: 3, cards: ['kaga', 'nerai'] };   // 3年決戦：3年で決着。カードを多めに持ってスタート
+const CPU_LV = [['よわい', 0], ['ふつう', 1], ['つよい', 2]];
+const SPEEDS = [['ゆっくり', 1.4], ['ふつう', 1], ['はやい', 0.55], ['さいそく', 0.25]];
+const TYPES = { human: '人間', cpu: 'CPU', none: 'なし' };
+const TS = { screen: 'title', hist: [], sel: 0, items: [] };
 function seg(box, opts, val, onChange) {
   box.innerHTML = opts.map(([label, v]) => `<button role="radio" aria-checked="${v === val}" data-v="${v}">${label}</button>`).join('');
   box.querySelectorAll('button').forEach(b => { b.onclick = () => { box.querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', x === b)); onChange(opts.find(o => String(o[1]) === b.dataset.v)[1]); }; });
+}
+const tsItem = (key, label, desc = '', extra = '') => `<button class="ts-item" data-nav data-k="${key}" ${extra}><span class="cur"></span><span class="ts-il"><b>${label}</b>${desc ? `<small>${desc}</small>` : ''}</span></button>`;
+const tsHead = (step, title, sub = '') => `<header class="ts-head"><span class="ts-step">${step}</span><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ''}</header>`;
+const cycle = (opts, v, d) => opts[(opts.findIndex(o => o[1] === v) + d + opts.length) % opts.length][1];
+const saveSetup = () => store.set('setup', cfg);
+// 社長の種類として選べるもの（ひとりで遊ぶときは、1人目だけが人間）
+const typeOpts = i => cfg.style === 'solo' ? (i === 0 ? ['human'] : ['cpu', 'none']) : ['human', 'cpu', 'none'];
+function fixSlots() {
+  cfg.slots.forEach((sl, i) => { const ok = typeOpts(i); if (!ok.includes(sl[1])) sl[1] = ok[0]; });
+  if (cfg.style === 'party' && cfg.slots.filter(sl => sl[1] === 'human').length < 2) cfg.slots[1][1] = 'human';
+  if (cfg.style === 'solo' && cfg.slots.filter(sl => sl[1] !== 'none').length < 2) cfg.slots[1][1] = 'cpu';
+}
+const SCREENS = {
+  style() {
+    const sv = store.get('save', null), has = sv?.v === SAVE_V;
+    const info = has ? `${sv.g.year}年目 ${sv.g.month}月・${sv.players.map(p => esc(p.name)).join('・')}（${new Date(sv.at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}）` : 'セーブデータがない';
+    return {
+      html: tsHead('メニュー', 'どうやって遊ぶ？') + `<div class="ts-list">${tsItem('solo', 'ひとりで遊ぶ', 'CPUの社長と対戦する')}${tsItem('party', 'みんなで遊ぶ', '2〜4人で、この画面をかわりばんこに使う')}${tsItem('resume', 'つづきから', info, has ? '' : 'disabled')}${tsItem('rules', 'あそびかた', 'マスの種類とルール')}</div>`,
+      act: k => {
+        if (k === 'resume') return resume();
+        if (k === 'rules') return tsGo('rules');
+        cfg.style = k; fixSlots(); saveSetup(); tsGo('mode');
+      },
+      sel: has && cfg.style !== 'party' ? 0 : cfg.style === 'party' ? 1 : 0,
+    };
+  },
+  mode() {
+    return {
+      html: tsHead('モード', 'どの遊び方にする？', cfg.style === 'solo' ? 'ひとりで遊ぶ' : 'みんなで遊ぶ') + `<div class="ts-list">${tsItem('normal', 'いつものすごろく', '年数を1〜100年から選ぶ。季節のできごとも全部起こる')}${tsItem('sprint', '3年決戦', `3年で決着。かが特急とねらい撃ち札を持ってスタート`)}</div>`,
+      act: k => { cfg.mode = k; saveSetup(); if (k === 'sprint') { cfg.years = SPRINT.years; tsGo('players'); } else tsGo('years'); },
+      sel: cfg.mode === 'sprint' ? 1 : 0,
+    };
+  },
+  years() {
+    const PRE = [1, 3, 5, 10, 20, 30, 50, 100];
+    return {
+      html: tsHead('年数', '何年遊ぶ？', '毎年3月に決算。最後の決算で総資産がいちばん多い社長の勝ち') + `
+        <div class="ts-years" data-nav data-k="ok" tabindex="0" aria-label="年数">
+          <button class="ts-yb" data-d="1" aria-label="1年ふやす">▲</button>
+          <div class="ts-ynum"><b id="tsY">${cfg.years}</b><span>年</span></div>
+          <button class="ts-yb" data-d="-1" aria-label="1年へらす">▼</button>
+        </div>
+        <div class="ts-pre">${PRE.map(n => `<button data-y="${n}">${n}年</button>`).join('')}</div>
+        <div class="ts-list"><button class="ts-item ts-ok" id="tsYOk"><span class="cur"></span><span class="ts-il"><b>決定</b></span></button></div>`,
+      bind: w => {
+        const set = v => { cfg.years = Math.min(100, Math.max(1, v)); $('#tsY').textContent = cfg.years; w.querySelectorAll('.ts-pre button').forEach(b => b.classList.toggle('on', +b.dataset.y === cfg.years)); SFX.tick(); };
+        w.querySelectorAll('.ts-yb').forEach(b => { b.onclick = e => { e.stopPropagation(); set(cfg.years + +b.dataset.d); }; });
+        w.querySelectorAll('.ts-pre button').forEach(b => { b.onclick = () => set(+b.dataset.y); });
+        set(cfg.years);
+        const pk = w.querySelector('.ts-years'); pk.ud = d => set(cfg.years + d); pk.lr = d => set(cfg.years + d * 10);
+        $('#tsYOk').onclick = () => { SFX.pop(); saveSetup(); tsGo('players'); };
+      },
+      act: () => { saveSetup(); tsGo('players'); },
+      guide: '<span><kbd>↑</kbd><kbd>↓</kbd>1年</span><span><kbd>←</kbd><kbd>→</kbd>10年</span>', ownKeys: true,
+    };
+  },
+  players() {
+    fixSlots();
+    const row = ([n, t], i) => `<div class="ts-row ${t === 'none' ? 'off' : ''}" data-nav data-k="row" data-i="${i}" tabindex="0">
+      <span class="cur"></span><span class="ava" style="background:${COLORS[i]}">${img('train' + i) || i + 1}</span>
+      <input value="${esc(n)}" maxlength="8" aria-label="${i + 1}人目の名前" tabindex="-1">
+      <div class="seg small" role="radiogroup" aria-label="${i + 1}人目の種類"></div></div>`;
+    return {
+      html: tsHead('社長の登録', '社長をきめる', '名前はクリックするか、えらんでEnterで書きかえ') + `<div class="ts-rows">${cfg.slots.map(row).join('')}</div>
+        <div class="ts-opt" data-nav data-k="lv" tabindex="0"><span class="cur"></span><b>CPUの強さ</b><div class="seg small" id="tsLv"></div></div>
+        <div class="ts-opt" data-nav data-k="sp" tabindex="0"><span class="cur"></span><b>演出のスピード</b><div class="seg small" id="tsSp"></div></div>
+        <p class="ts-err" id="tsErr" role="alert"></p>
+        <div class="ts-list">${tsItem('ok', '決定')}</div>`,
+      bind: w => {
+        w.querySelectorAll('.ts-row').forEach(r => {
+          const i = +r.dataset.i, inp = r.querySelector('input'), sg = r.querySelector('.seg');
+          const setT = t => { cfg.slots[i][1] = t; r.classList.toggle('off', t === 'none'); draw(); saveSetup(); };
+          const draw = () => seg(sg, typeOpts(i).map(t => [TYPES[t], t]), cfg.slots[i][1], setT);
+          draw();
+          r.lr = d => { const o = typeOpts(i); setT(o[(o.indexOf(cfg.slots[i][1]) + d + o.length) % o.length]); SFX.tick(); };
+          r.enter = () => { inp.focus(); inp.select(); };
+          inp.oninput = () => { cfg.slots[i][0] = inp.value; };
+          inp.onchange = () => { cfg.slots[i][0] = inp.value.trim() || `P${i + 1}`; inp.value = cfg.slots[i][0]; saveSetup(); };
+        });
+        const lv = w.querySelector('[data-k="lv"]'), sp = w.querySelector('[data-k="sp"]');
+        const drawLv = () => seg($('#tsLv'), CPU_LV, cfg.cpuLv, v => { cfg.cpuLv = v; saveSetup(); });
+        const drawSp = () => seg($('#tsSp'), SPEEDS, cfg.speed, v => { cfg.speed = v; saveSetup(); });
+        drawLv(); drawSp();
+        lv.lr = d => { cfg.cpuLv = cycle(CPU_LV, cfg.cpuLv, d); drawLv(); saveSetup(); SFX.tick(); };
+        sp.lr = d => { cfg.speed = cycle(SPEEDS, cfg.speed, d); drawSp(); saveSetup(); SFX.tick(); };
+      },
+      act: k => {
+        if (k !== 'ok') return;
+        const n = cfg.slots.filter(sl => sl[1] !== 'none').length;
+        if (n < 2) { $('#tsErr').textContent = '2人以上で遊んでね（CPUでもOK）'; SFX.lose(); return; }
+        saveSetup(); tsGo('confirm');
+      },
+      guide: '<span><kbd>←</kbd><kbd>→</kbd>かえる</span>', enter: '決定・名前を書く',
+    };
+  },
+  confirm() {
+    const ps = cfg.slots.map(([n, t], i) => ({ n, t, i })).filter(p => p.t !== 'none');
+    return {
+      html: tsHead('確認', 'この内容で出発する？') + `<dl class="ts-sum">
+        <dt>モード</dt><dd>${cfg.mode === 'sprint' ? '3年決戦' : 'いつものすごろく'}（${cfg.style === 'solo' ? 'ひとりで' : 'みんなで'}）</dd>
+        <dt>年数</dt><dd>${cfg.years}年（${byName[RULE.START_STATION] != null ? esc(RULE.START_STATION) + '駅から出発・' : ''}資本金 ${fmt(RULE.START_MONEY)}）</dd>
+        <dt>社長</dt><dd class="ts-chips">${ps.map(p => `<span style="--c:${COLORS[p.i]}">${esc(p.n)}<small>${TYPES[p.t]}</small></span>`).join('')}</dd>
+        ${ps.some(p => p.t === 'cpu') ? `<dt>CPU</dt><dd>${CPU_LV.find(o => o[1] === cfg.cpuLv)[0]}</dd>` : ''}
+      </dl><div class="ts-list ts-go">${tsItem('go', '出発進行！')}${tsItem('back', 'もどる')}</div>`,
+      act: k => { if (k === 'go') start(); else tsBack(); },
+    };
+  },
+  rules() {
+    return {
+      html: tsHead('あそびかた', 'マスとルール') + `<div class="ts-rules rules" id="tsRules">${$('#rulesTpl').innerHTML}</div><div class="ts-list">${tsItem('back', 'もどる')}</div>`,
+      bind: w => { w.querySelector('[data-k="back"]').ud = d => { $('#tsRules').scrollBy({ top: d * -80, behavior: 'smooth' }); }; },
+      act: () => tsBack(),
+      wide: true,
+      guide: '<span><kbd>↑</kbd><kbd>↓</kbd>読む</span>', ownKeys: true,
+    };
+  },
+};
+function tsShow(name) {
+  TS.screen = name; $('#setup').dataset.screen = name;
+  const w = $('#tsWin');
+  if (name === 'title') { w.hidden = true; $('#tsGuide').hidden = true; $('#tsPress').focus({ preventScroll: true }); return; }
+  const sc = SCREENS[name]();
+  w.hidden = false; w.className = 'ts-win' + (sc.wide ? ' wide' : ''); w.innerHTML = sc.html;
+  w.style.animation = 'none'; void w.offsetWidth; w.style.animation = '';
+  $('#tsGuide').hidden = false;
+  $('#tsGuide').innerHTML = `${sc.ownKeys ? '' : '<span><kbd>↑</kbd><kbd>↓</kbd>えらぶ</span>'}${sc.guide || ''}<span><kbd>Enter</kbd>${sc.enter || '決定'}</span><button id="tsBack"><kbd>Esc</kbd>もどる</button>`;
+  $('#tsBack').onclick = tsBack;
+  sc.bind?.(w);
+  TS.items = [...w.querySelectorAll('[data-nav]')].filter(x => !x.disabled);
+  TS.act = sc.act;
+  TS.items.forEach((x, k) => {
+    x.onmouseenter = () => tsSel(k, false);
+    if (x.matches('button.ts-item')) x.onclick = () => { tsSel(k, false); SFX.pop(); sc.act(x.dataset.k); };
+    else x.addEventListener('click', e => { if (!e.target.closest('button, input')) tsSel(k); });
+    x.addEventListener('focusin', () => tsSel(k, false));
+  });
+  tsSel(Math.min(sc.sel || 0, TS.items.length - 1));
+}
+function tsSel(k, focus = true) {
+  if (!TS.items.length) return;
+  TS.sel = (k + TS.items.length) % TS.items.length;
+  TS.items.forEach((x, j) => x.classList.toggle('on', j === TS.sel));
+  if (focus && document.activeElement?.tagName !== 'INPUT') TS.items[TS.sel].focus({ preventScroll: true });
+}
+const tsGo = name => { TS.hist.push(TS.screen); tsShow(name); };
+const tsBack = () => { if (!TS.hist.length) return; SFX.tick(); tsShow(TS.hist.pop()); };
+function tsPress() { if (TS.screen !== 'title') return; SFX.pop(); TS.hist = ['title']; tsShow('style'); }
+function setupKey(e) {
+  if ($('#setup').hidden || e.isComposing || e.keyCode === 229) return;
+  const k = e.key;
+  if (e.target.matches('input')) {   // 名前の書きかえ：Enter・Esc・↑↓で決めて、行えらびにもどる
+    if (['Enter', 'Escape', 'ArrowUp', 'ArrowDown'].includes(k)) { e.preventDefault(); e.target.dispatchEvent(new Event('change')); e.target.blur(); const r = e.target.closest('[data-nav]'); r?.focus({ preventScroll: true }); if (k.startsWith('Arrow')) tsSel(TS.sel + (k === 'ArrowUp' ? -1 : 1)); }
+    return;
+  }
+  if (TS.screen === 'title') { if (k === 'Enter' || k === ' ') { e.preventDefault(); tsPress(); } return; }
+  const it = TS.items[TS.sel];
+  if (k === 'ArrowUp' || k === 'ArrowDown') { e.preventDefault(); const d = k === 'ArrowUp' ? 1 : -1; if (it?.ud) it.ud(d); else { tsSel(TS.sel - d); SFX.tick(); } }
+  else if (k === 'ArrowLeft' || k === 'ArrowRight') { if (it?.lr) { e.preventDefault(); it.lr(k === 'ArrowLeft' ? -1 : 1); } }
+  else if (k === 'Enter' || k === ' ') {
+    e.preventDefault(); if (!it) return;
+    if (it.enter) it.enter(); else if (it.matches('button.ts-item')) it.click(); else { SFX.pop(); TS.act(it.dataset.k); }
+  } else if (k === 'Escape' || k === 'Backspace') { e.preventDefault(); tsBack(); }
 }
 function setupScreen() {
   if (ART.title) $('#heroArt').innerHTML = img('title');
   Audio.bgm('title');   // 最初にどこかを押したときに鳴りはじめる
   setPressed($('#sndTitle'), Audio.conf.on);
-  $('#sndTitle').onclick = () => { Audio.set('on', !Audio.conf.on); setPressed($('#sndTitle'), Audio.conf.on); };
-  $('#rulesSetup').innerHTML = $('#rulesTpl').innerHTML;
-  $('#slots').innerHTML = cfg.slots.map(([n], i) => `<div class="slot" data-i="${i}">
-    <span class="ava" style="background:${COLORS[i]}">${img('train' + i) || i + 1}</span>
-    <input value="${esc(n)}" maxlength="8" aria-label="プレイヤー${i + 1}の名前"><div class="seg" role="radiogroup" aria-label="プレイヤー${i + 1}の種類"></div></div>`).join('');
-  document.querySelectorAll('.slot').forEach((s, i) => {
-    const upd = t => { cfg.slots[i][1] = t; s.classList.toggle('off', t === 'none'); };
-    seg(s.querySelector('.seg'), [['人間', 'human'], ['CPU', 'cpu'], ['なし', 'none']], cfg.slots[i][1], upd);
-    upd(cfg.slots[i][1]);
-  });
-  seg($('#years'), [['1年', 1], ['3年', 3], ['5年', 5], ['10年', 10], ['20年', 20]], cfg.years, v => { cfg.years = v; });
-  seg($('#cpuLv'), [['よわい', 0], ['ふつう', 1], ['つよい', 2]], cfg.cpuLv, v => { cfg.cpuLv = v; });
-  seg($('#speed'), [['ゆっくり', 1.4], ['ふつう', 1], ['はやい', 0.55], ['さいそく', 0.25]], cfg.speed, v => { cfg.speed = v; });
-  $('#start').onclick = start;
-  const sv = store.get('save', null);
-  if (sv?.v === 1) {
-    const b = document.createElement('button'); b.className = 'ghost big'; b.id = 'resume';
-    b.innerHTML = `つづきから<small>${sv.g.year}年目 ${sv.g.month}月・${sv.players.map(p => esc(p.name)).join('・')}（${new Date(sv.at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}）</small>`;
-    b.onclick = resume; $('#start').after(b);
-  }
+  $('#sndTitle').onclick = e => { e.stopPropagation(); Audio.set('on', !Audio.conf.on); setPressed($('#sndTitle'), Audio.conf.on); };
+  $('#tsPress').onclick = tsPress;
+  $('#setup').addEventListener('click', e => { if (TS.screen === 'title' && !e.target.closest('#sndTitle')) tsPress(); });
+  document.addEventListener('keydown', setupKey, true);
+  tsShow('title');
 }
 async function resume() {
   const sv = store.get('save', null);
@@ -1619,6 +1776,7 @@ async function resume() {
   G.drops ??= [];
   props.forEach((q, k) => { q.owner = sv.owners[k]; });
   nodes.forEach((n, k) => { if (n.type === 'card') n.lv = sv.cardLv[k] || 0; });
+  document.removeEventListener('keydown', setupKey, true);
   $('#setup').hidden = true; $('#game').hidden = false;
   board = createBoard({ canvas: $('#board'), overlay: $('#overlay'), getViewRect: viewArea, onPick, onHover });
   const sq = store.get('quality', null); if (sq) board.setQuality(sq);
@@ -1631,13 +1789,15 @@ async function resume() {
   loop();
 }
 async function start() {
-  document.querySelectorAll('.slot input').forEach((inp, i) => { cfg.slots[i][0] = inp.value.trim() || `P${i + 1}`; });
+  cfg.slots.forEach((sl, i) => { sl[0] = String(sl[0]).trim() || `P${i + 1}`; });
   const ps = cfg.slots.map(([name, type], i) => ({ name, type, i })).filter(p => p.type !== 'none');
-  if (ps.length < 2) { $('#err').textContent = '2人以上で遊んでね（CPUでもOK）'; return; }
+  if (ps.length < 2) return;
+  if (cfg.mode === 'sprint') cfg.years = SPRINT.years;
   store.set('setup', cfg);
+  document.removeEventListener('keydown', setupKey, true);
   G.years = cfg.years; G.cpuLv = cfg.cpuLv; SPEED = cfg.speed;
   const startId = byName[RULE.START_STATION];
-  G.players = ps.map(p => ({ name: p.name, color: COLORS[p.i], cpu: p.type === 'cpu', art: p.i, money: RULE.START_MONEY, pos: startId, cards: [newCard('noto')], fx: { slow: 0, low: 0 } }));
+  G.players = ps.map(p => ({ name: p.name, color: COLORS[p.i], cpu: p.type === 'cpu', art: p.i, money: RULE.START_MONEY, pos: startId, cards: [newCard('noto'), ...(cfg.mode === 'sprint' ? SPRINT.cards.map(newCard) : [])], fx: { slow: 0, low: 0 } }));
   $('#setup').hidden = true; $('#game').hidden = false;
   board = createBoard({ canvas: $('#board'), overlay: $('#overlay'), getViewRect: viewArea, onPick, onHover });
   const sq = store.get('quality', null); if (sq) board.setQuality(sq);

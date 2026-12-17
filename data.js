@@ -10,7 +10,7 @@ export const RULE = {
   START_MONTH: 4,          // 仮：4月はじまり、1巡で1か月
   MAX_CARDS: 8,            // 仮：手札の上限
   DEST_PASS_STOPS: false,  // 目的地はちょうど止まったときだけ到着（true で通り過ぎても到着）
-  DEBT_ON_ARRIVAL: 'wipe', // 到着時の借金：'wipe'＝帳消し、'repay'＝援助金で返す
+  DEBT_ON_ARRIVAL: 'wipe', // 到着時の借金：'wipe'＝援助金を足してもまだ赤字なら帳消し（本家）、'repay'＝援助金で返すだけ
   START_MONEY: 10000,      // 1億円（単位は万円）
   START_STATION: '金沢',
   BASE_DICE: 1,
@@ -126,8 +126,10 @@ export const EVENTS = {
   12: { title: '豪雪シーズン到来', body: '2月まで、奥能登と白山麓では雪で列車が止まることがある', snow: true, art: 'evGosetsu' },
   1: { title: '酒蔵の寒仕込み', body: '食品の物件に臨時収入', cats: ['食品'], rate: 0.6, p: 0.7, art: 'evKanjikomi' },
 };
-export const inNoto = n => n.gy <= 24 * S;
-export const snowZone = n => n.gy <= 12 * S || (n.gy >= 52 * S && n.gx >= 10 * S);
+// 地域の境目は駅の位置で決める（盤面を作り直しても合うように）：能登＝押水から北、奥能登＝穴水・富来から北、白山麓＝尾小屋より南東
+let NOTO_Y = 0, OKU_Y = 0, HAKU = { gx: 0, gy: 0 };
+export const inNoto = n => n.gy <= NOTO_Y;
+export const snowZone = n => n.gy <= OKU_Y || (n.gy >= HAKU.gy && n.gx >= HAKU.gx);
 
 // ================= 盤面のグラフ =================
 export const nodes = [], adj = [], props = [], byName = {};
@@ -147,6 +149,7 @@ MAP.stations.forEach(([name, gx, gy, kana, city, basis, ps]) => {
 });
 MAP.cells.forEach(([gx, gy]) => nodeAt(gx, gy));
 MAP.links.forEach(([a, b]) => link(a, b));
+{ const at = n => nodes[byName[n]]; NOTO_Y = at('押水').gy; OKU_Y = Math.max(at('穴水').gy, at('富来').gy); HAKU = at('尾小屋'); }
 export const STATION_IDS = nodes.filter(n => n.type === 'st').map(n => n.id);
 export function distFrom(s) {
   const d = Array(nodes.length).fill(Infinity); d[s] = 0;

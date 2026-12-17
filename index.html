@@ -11,59 +11,22 @@
 </head>
 <body>
 
-<!-- ===== タイトル・設定 ===== -->
-<div id="setup">
-  <header class="hero">
-    <div class="hero-art" id="heroArt">
-      <svg viewBox="0 0 800 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-        <defs>
-          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f3a68"/><stop offset=".62" stop-color="#b8576a"/><stop offset="1" stop-color="#f2b36b"/></linearGradient>
-          <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1b8"/><stop offset=".5" stop-color="#e0b53c"/><stop offset="1" stop-color="#a87b16"/></linearGradient>
-        </defs>
-        <rect width="800" height="420" fill="url(#sky)"/>
-        <circle cx="600" cy="190" r="78" fill="url(#gold)"/>
-        <path d="M0 300 L120 210 L190 250 L300 150 L360 190 L420 160 L520 240 L640 200 L800 270 V420 H0Z" fill="#3a3f6b" opacity=".85"/>
-        <path d="M262 186 L300 150 L338 186 L318 178 L300 190 L282 178Z" fill="#f4f1ea"/>
-        <path d="M0 330 L160 280 L320 320 L480 290 L640 320 L800 300 V420 H0Z" fill="#2a2f55"/>
-        <rect y="352" width="800" height="68" fill="#16355c"/>
-        <path d="M0 360 q20 -8 40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0" stroke="#7fb3d5" stroke-width="2" fill="none" opacity=".6"/>
-        <rect y="340" width="800" height="6" fill="#4b3427"/>
-        <g transform="translate(470 300)">
-          <rect x="0" y="0" width="120" height="40" rx="8" fill="#a7293e"/><rect x="124" y="0" width="110" height="40" rx="8" fill="#a7293e"/>
-          <rect x="0" y="26" width="234" height="6" fill="#e0b53c"/>
-          <g fill="#fbe9b8"><rect x="12" y="8" width="22" height="14" rx="3"/><rect x="44" y="8" width="22" height="14" rx="3"/><rect x="76" y="8" width="22" height="14" rx="3"/><rect x="136" y="8" width="22" height="14" rx="3"/><rect x="168" y="8" width="22" height="14" rx="3"/><rect x="200" y="8" width="22" height="14" rx="3"/></g>
-          <g fill="#1d1d26"><circle cx="24" cy="42" r="6"/><circle cx="96" cy="42" r="6"/><circle cx="148" cy="42" r="6"/><circle cx="212" cy="42" r="6"/></g>
-        </g>
-      </svg>
-    </div>
-    <button id="sndTitle" class="snd-title" aria-pressed="true" title="音（BGM・効果音）"><span class="on">♪ 音あり</span><span class="off">音なし</span></button>
-    <div class="hero-text">
-      <p class="kicker">加賀・白山から奥能登の狼煙まで　全340駅</p>
-      <h1>いしかわ<br>鉄道すごろく</h1>
-      <p class="lead">目的地をめざして走り、駅の物件を買い集め、決算で総資産一番をめざそう。</p>
-    </div>
-  </header>
-
-  <main class="setup-body">
-    <section class="panel">
-      <h2>プレイヤー</h2>
-      <div id="slots"></div>
-    </section>
-    <section class="panel">
-      <h2>プレイ年数</h2>
-      <div class="seg" id="years" role="radiogroup" aria-label="プレイ年数"></div>
-      <h2>CPUの強さ</h2>
-      <div class="seg" id="cpuLv" role="radiogroup" aria-label="CPUの強さ"></div>
-      <h2>演出のスピード</h2>
-      <div class="seg" id="speed" role="radiogroup" aria-label="スピード"></div>
-      <button id="start" class="primary big">出発進行！</button>
-      <p id="err" role="alert"></p>
-    </section>
-    <section class="panel rules-panel">
-      <h2>あそびかた</h2>
-      <div class="rules" id="rulesSetup"></div>
-    </section>
-  </main>
+<!-- ===== タイトル・設定（本家のように、全画面のタイトル → 遊び方 → モード → 年数 → 社長の登録 → 確認） ===== -->
+<div id="setup" data-screen="title">
+  <div class="ts-bg" id="heroArt" aria-hidden="true"></div>
+  <div class="ts-snow" aria-hidden="true"></div>
+  <button id="sndTitle" class="snd-title" aria-pressed="true" title="音（BGM・効果音）"><span class="on">♪ 音あり</span><span class="off">音なし</span></button>
+  <div class="ts-stage">
+    <header class="ts-logo">
+      <p class="ts-kicker">加賀・白山から奥能登の狼煙まで　全340駅</p>
+      <h1><span class="ts-l1">いしかわ</span><span class="ts-l2">鉄道すごろく</span></h1>
+    </header>
+    <button class="ts-press" id="tsPress">ボタンを押してね<small>Enter・Space・クリック</small></button>
+    <section class="ts-win" id="tsWin" aria-live="polite" hidden></section>
+  </div>
+  <nav class="ts-guide" id="tsGuide" aria-label="操作" hidden>
+    <span><kbd>↑</kbd><kbd>↓</kbd>えらぶ</span><span class="ts-lr"><kbd>←</kbd><kbd>→</kbd>かえる</span><span><kbd>Enter</kbd>決定</span><button id="tsBack"><kbd>Esc</kbd>もどる</button>
+  </nav>
 </div>
 
 <!-- ===== ゲーム画面 ===== -->

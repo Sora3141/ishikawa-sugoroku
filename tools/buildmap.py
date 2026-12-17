@@ -36,23 +36,32 @@ def poly_dist(x, y, pts):
     return best
 
 ISH = T['ishikawa']
-# 能登島は駅が 8 つあるので、盤の上では少し大きく描く（本家も都市部を大きくしている）
-_cx = sum(x for x, y in T['notojima']) / len(T['notojima']); _cy = sum(y for x, y in T['notojima']) / len(T['notojima'])
-NJ = T['notojima'] = [[_cx + (x - _cx) * 1.25, _cy + (y - _cy) * 1.25] for x, y in T['notojima']]
+GEO = T.get('geo')   # tools/geoterrain.py が本物の県境から作った輪郭なら、その変換で駅も置く
+if GEO:
+    NJ = T['notojima']   # geoterrain.py で大きくして、まわりの本土を水路にしてある
+else:
+    # 能登島は駅が 8 つあるので、盤の上では少し大きく描く（本家も都市部を大きくしている）
+    _cx = sum(x for x, y in T['notojima']) / len(T['notojima']); _cy = sum(y for x, y in T['notojima']) / len(T['notojima'])
+    NJ = T['notojima'] = [[_cx + (x - _cx) * 1.25, _cy + (y - _cy) * 1.25] for x, y in T['notojima']]
 def in_lake(x, y, pad=.25):
     return any(((x - lx) / (rx + pad)) ** 2 + ((y - ly) / (ry + pad)) ** 2 < 1 for lx, ly, rx, ry, *_ in T['lakes'])
 
 # ---------- マス目（新しい座標 = 今の座標 × S） ----------
-GW, GH = int(31 * S), int(67 * S)
-OX, OY = int(-2 * S), int(-2 * S)       # マス目の左上
+if GEO:   # 輪郭の外まわり 1.5 だけ広く
+    _xs = [x for x, y in ISH + NJ]; _ys = [y for x, y in ISH + NJ]
+    OX, OY = math.floor((min(_xs) - 1.5) * S), math.floor((min(_ys) - 1.5) * S)
+    GW, GH = math.ceil((max(_xs) + 1.5) * S) - OX, math.ceil((max(_ys) + 1.5) * S) - OY
+else:
+    GW, GH = int(31 * S), int(67 * S)
+    OX, OY = int(-2 * S), int(-2 * S)       # マス目の左上
 cells = {}                              # (x, y) -> 'land' | 'bridge'
 for gy in range(OY, OY + GH):
     for gx in range(OX, OX + GW):
         x, y = gx / S, gy / S
         isl = in_poly(x, y, NJ)
-        if (in_poly(x, y, ISH) or isl) and not in_lake(x, y):
-            if poly_dist(x, y, NJ if isl else ISH) >= .32: cells[(gx, gy)] = 'land'
-        elif poly_dist(x, y, NJ) <= 1.6 and poly_dist(x, y, ISH) <= 1.9:
+        if (in_poly(x, y, ISH) or isl) and not in_lake(x, y) and poly_dist(x, y, NJ if isl else ISH) >= .32:
+            cells[(gx, gy)] = 'land'
+        elif not in_lake(x, y) and poly_dist(x, y, NJ) <= 1.6 and poly_dist(x, y, ISH) <= 1.9:
             cells[(gx, gy)] = 'bridge'   # 能登島へ渡る橋の候補
 LAND = [c for c, k in cells.items() if k == 'land']
 LAND_ARR = np.array(LAND, dtype=float)
@@ -101,9 +110,12 @@ else:
     R = B - A @ M
     for p in places:
         q = np.array([*ll(p), 1]); base = q @ M
-        d2 = ((A[:, :2] - q[:2]) ** 2).sum(1)
-        w = 1 / (d2 + .02 ** 2)
-        x, y = base + (w[:, None] * R).sum(0) / w.sum()
+        if GEO:   # 県境と同じ変換（アフィン → 東西だけ広げる）。目印に寄せる補正はしない
+            x, y = np.array([*ll(p), 1]) @ np.array(GEO['M']); x = GEO['CX'] + (x - GEO['CX']) * GEO['XS']
+        else:
+            d2 = ((A[:, :2] - q[:2]) ** 2).sum(1)
+            w = 1 / (d2 + .02 ** 2)
+            x, y = base + (w[:, None] * R).sum(0) / w.sum()
         p['x'], p['y'] = float(x), float(y)
         p['island'] = 37.07 <= p['lat'] <= 37.16 and 136.90 <= p['lon'] <= 137.06
     print('アフィンの残差（マス）:', np.abs(R).mean().round(2))
@@ -233,6 +245,119 @@ for a, b in sorted(edges, key=lambda e: (e not in mst, G[e])):
     done += lay(a, b, (a, b) in mst)
 print('引いた道', done, '普通マス', len(route))
 
+# ---------- 行き止まりと長い一本道に抜け道を足す ----------
+# 本家の盤は輪になった線が多く、行き止まりの先が目的地になると戻るだけで何か月もかかる。
+# 地図では近いのに道のりが遠い駅（今の道で 2 倍＋4 マス以上）へ、もう 1 本つなぐ。
+def link_graph():
+    g = {}
+    for u, v in links: g.setdefault(u, set()).add(v); g.setdefault(v, set()).add(u)
+    return g
+def add_loop(i, skip=(), reach=9):
+    for j in sorted((j for j in range(N) if j != i and j not in skip and G[i, j] <= reach * S), key=lambda j: G[i, j])[:12]:
+        if net_dist(i, j) >= 1.5 * G[i, j] + 6 and lay(i, j, False): return True
+    return False
+def spur(i, g):   # 行き止まりの駅から、分かれ道までのマス数
+    prev, cur, n = ('s', i), next(iter(g[('s', i)])), 1
+    while len(g[cur]) == 2: prev, cur = cur, next(w for w in g[cur] if w != prev); n += 1
+    return n
+g = link_graph()
+dead = [i for i in range(N) if len(g.get(('s', i), ())) == 1 and spur(i, g) >= 5]
+loops = sum(add_loop(i, reach=12) for i in sorted(dead, key=lambda i: -spur(i, g)))
+# 長い一本道：分かれ道のない線が CHAIN マス以上続くところは、まん中あたりの駅から抜け道を探す
+CHAIN = int(os.environ.get('CHAIN', 14))
+g = link_graph(); seen_e = set(); chains = 0
+for u0 in list(g):
+    if len(g[u0]) == 2: continue
+    for v0 in g[u0]:
+        if (u0, v0) in seen_e: continue
+        path = [u0, v0]
+        while len(g[path[-1]]) == 2:
+            nxt = next(w for w in g[path[-1]] if w != path[-2]); path.append(nxt)
+        seen_e.add((path[-1], path[-2])); seen_e.add((u0, v0))
+        if len(path) - 1 < CHAIN: continue
+        sts = [n[1] for n in path[1:-1] if n[0] == 's']
+        sts.sort(key=lambda k: abs(path.index(('s', k)) - len(path) / 2))
+        on = {n[1] for n in path if n[0] == 's'}
+        if any(add_loop(k, on) for k in sts[:3]): chains += 1
+# 一本の線にぶら下がった地域：その線を切ると駅が HANG 以上切り離されるなら、切り離される側から反対側へもう 1 本
+import networkx as nx
+HANG = int(os.environ.get('HANG', 3)); hangs = 0; tried = set()
+for _ in range(40):
+    gx_ = nx.Graph(); gx_.add_edges_from(links)
+    best = None
+    for u, v in nx.bridges(gx_):
+        h = gx_.copy(); h.remove_edge(u, v)
+        side = min(nx.node_connected_component(h, u), nx.node_connected_component(h, v), key=len)
+        small = [n[1] for n in side if n[0] == 's']
+        if len(small) >= HANG and (u, v) not in tried and (best is None or len(small) > len(best[1])): best = ((u, v), small)
+    if best is None: break
+    tried.add(best[0]); small = set(best[1])
+    big = [j for j in range(N) if j not in small]
+    # いちばん近道になる組（今の道のり − 地図での近さ が大きい順）から試す
+    pairs = []
+    for k in small:
+        nd = nx.single_source_shortest_path_length(gx_, ('s', k))
+        pairs += [(nd.get(('s', j), 1e9) - 1.5 * G[k, j], k, j) for j in big if G[k, j] <= 12 * S]
+    for sav, k, j in sorted(pairs, reverse=True)[:20]:
+        if sav >= 6 and lay(k, j, False): hangs += 1; break
+print('ぶら下がった地域に', hangs)
+# 小さな輪：行き先が 2 本あっても、ぴったりの目が要るのは同じ。駅のそばに小さな輪があれば、余った目を回って合わせられる。
+# 短い輪（RING_MAX マス以内）から RING_FAR 以上はなれた駅のうち、いちばん遠い駅のそばに、外周 6〜RING_MAX の輪を 1 つ足す。くり返す
+RING_MAX, RING_FAR, RING_N = int(os.environ.get('RING_MAX', 8)), int(os.environ.get('RING_FAR', 6)), int(os.environ.get('RING_N', 20))
+def short_cycle_nodes(gx_):   # 外周 RING_MAX 以内の輪にのっているマス（線ごとに、その線を使わない近道を探す）
+    on = set()
+    for u, v in list(gx_.edges()):
+        if u in on and v in on: continue
+        gx_.remove_edge(u, v)
+        try:
+            pth = nx.bidirectional_shortest_path(gx_, u, v)
+            if len(pth) <= RING_MAX: on |= set(pth)
+        except nx.NetworkXNoPath: pass
+        gx_.add_edge(u, v)
+    return on
+def ring_at(i, gx_):
+    A = places[i]['cell']; nd = nx.single_source_shortest_path_length(gx_, ('s', i), cutoff=5)
+    targets = {}
+    for n, d in nd.items():
+        if 2 <= d <= 5:
+            c = n[1] if n[0] == 'c' else places[n[1]]['cell']; targets[c] = d
+    busy = set(route) | set(station_cell)
+    # A から、道もない駅もない陸マスだけを通って targets のどれかへ（はじめと終わりの 1 マス以外は道のとなりを通らない）
+    prev = {A: None}; q = [A]; depth = {A: 0}
+    for c in q:
+        if depth[c] >= RING_MAX - 2: break
+        for dx, dy in NB:
+            n = (c[0] + dx, c[1] + dy)
+            if n in prev or cells.get(n) != 'land': continue
+            if n in targets and depth[c] >= 1 and 6 <= depth[c] + 1 + targets[n] <= RING_MAX:
+                path = [n, c]
+                while prev[path[-1]] is not None: path.append(prev[path[-1]])
+                return path[::-1]
+            if n in busy: continue
+            if depth[c] >= 1 and any((n[0] + ex, n[1] + ey) in busy and (n[0] + ex, n[1] + ey) != c for ex, ey in NB) and n not in targets:
+                # 道のとなりは、ゴールの手前でだけ通ってよい
+                if not any((n[0] + ex, n[1] + ey) in targets for ex, ey in NB): continue
+            prev[n] = c; depth[n] = depth[c] + 1; q.append(n)
+    return None
+rings = 0; skip = set(); cand = []
+for _ in range(RING_N):
+    gx_ = nx.Graph(); gx_.add_edges_from(links)
+    on = short_cycle_nodes(gx_)
+    if not on: break
+    far = nx.multi_source_dijkstra_path_length(gx_, on)
+    cand = sorted((far.get(('s', i), 99), i) for i in range(N) if i not in skip)
+    cand = [(d, i) for d, i in cand if d >= RING_FAR][::-1]
+    if not cand: break
+    for d, i in cand:
+        path = ring_at(i, gx_)
+        if path is None: skip.add(i); continue
+        for c in path[1:-1]: route.setdefault(c, True)
+        for u, v in zip(path, path[1:]): links.add(tuple(sorted([node_of(u), node_of(v)], key=str)))
+        rings += 1; break
+    else: break
+print('小さな輪', rings, ' 輪から遠いまま', len(cand))
+print('抜け道', loops, '（行き止まり', len(dead), 'から）  長い一本道に', chains, '普通マス', len(route))
+
 # ---------- 山（道から離れた内陸に） ----------
 occ = set(route) | set(station_cell)
 def near_occ(c, r):
@@ -241,6 +366,7 @@ mountains = []
 for x, y, s0, *nm in T['mountains']:
     c = (x * S, y * S); r = s0 * 1.4 * 1.6
     room = near_occ(c, 8) - .9
+    if not in_poly(x, y, ISH) or poly_dist(x, y, ISH) < .6: continue   # 移した先が海・岸なら置かない
     if room >= .9: mountains.append([round(c[0], 2), round(c[1], 2), round(min(r, room) / 1.4, 2), *nm])
 cand = sorted(LAND, key=lambda c: -poly_dist(c[0] / S, c[1] / S, ISH))
 used = []
