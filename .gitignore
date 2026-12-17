@@ -1,0 +1,8 @@
+.claude/
+old/
+差分表.md
+tools/geocode.json
+tools/geocheck_report.json
+tools/map_preview.png
+tools/verify_instructions.md
+.DS_Store

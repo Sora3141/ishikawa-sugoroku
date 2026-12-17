@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>いしかわ鉄道すごろく</title>
+<meta name="claude:search" content="石川県内340の地名を駅にした3Dジオラマの鉄道すごろくボードゲーム。目的地をめざしてサイコロで進み、駅の物件を買い、カードや季節のイベント、厄介者のふぶき小僧とのかけひきで総資産を競う。CPU対戦や複数人で遊べる。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ===== タイトル・設定 ===== -->
+<div id="setup">
+  <header class="hero">
+    <div class="hero-art" id="heroArt">
+      <svg viewBox="0 0 800 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+        <defs>
+          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f3a68"/><stop offset=".62" stop-color="#b8576a"/><stop offset="1" stop-color="#f2b36b"/></linearGradient>
+          <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1b8"/><stop offset=".5" stop-color="#e0b53c"/><stop offset="1" stop-color="#a87b16"/></linearGradient>
+        </defs>
+        <rect width="800" height="420" fill="url(#sky)"/>
+        <circle cx="600" cy="190" r="78" fill="url(#gold)"/>
+        <path d="M0 300 L120 210 L190 250 L300 150 L360 190 L420 160 L520 240 L640 200 L800 270 V420 H0Z" fill="#3a3f6b" opacity=".85"/>
+        <path d="M262 186 L300 150 L338 186 L318 178 L300 190 L282 178Z" fill="#f4f1ea"/>
+        <path d="M0 330 L160 280 L320 320 L480 290 L640 320 L800 300 V420 H0Z" fill="#2a2f55"/>
+        <rect y="352" width="800" height="68" fill="#16355c"/>
+        <path d="M0 360 q20 -8 40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0" stroke="#7fb3d5" stroke-width="2" fill="none" opacity=".6"/>
+        <rect y="340" width="800" height="6" fill="#4b3427"/>
+        <g transform="translate(470 300)">
+          <rect x="0" y="0" width="120" height="40" rx="8" fill="#a7293e"/><rect x="124" y="0" width="110" height="40" rx="8" fill="#a7293e"/>
+          <rect x="0" y="26" width="234" height="6" fill="#e0b53c"/>
+          <g fill="#fbe9b8"><rect x="12" y="8" width="22" height="14" rx="3"/><rect x="44" y="8" width="22" height="14" rx="3"/><rect x="76" y="8" width="22" height="14" rx="3"/><rect x="136" y="8" width="22" height="14" rx="3"/><rect x="168" y="8" width="22" height="14" rx="3"/><rect x="200" y="8" width="22" height="14" rx="3"/></g>
+          <g fill="#1d1d26"><circle cx="24" cy="42" r="6"/><circle cx="96" cy="42" r="6"/><circle cx="148" cy="42" r="6"/><circle cx="212" cy="42" r="6"/></g>
+        </g>
+      </svg>
+    </div>
+    <div class="hero-text">
+      <p class="kicker">加賀・白山から奥能登の狼煙まで　全340駅</p>
+      <h1>いしかわ<br>鉄道すごろく</h1>
+      <p class="lead">目的地をめざして走り、駅の物件を買い集め、決算で総資産一番をめざそう。</p>
+    </div>
+  </header>
+
+  <main class="setup-body">
+    <section class="panel">
+      <h2>プレイヤー</h2>
+      <div id="slots"></div>
+    </section>
+    <section class="panel">
+      <h2>プレイ年数</h2>
+      <div class="seg" id="years" role="radiogroup" aria-label="プレイ年数"></div>
+      <h2>CPUの強さ</h2>
+      <div class="seg" id="cpuLv" role="radiogroup" aria-label="CPUの強さ"></div>
+      <h2>演出のスピード</h2>
+      <div class="seg" id="speed" role="radiogroup" aria-label="スピード"></div>
+      <button id="start" class="primary big">出発進行！</button>
+      <p id="err" role="alert"></p>
+    </section>
+    <section class="panel rules-panel">
+      <h2>あそびかた</h2>
+      <div class="rules" id="rulesSetup"></div>
+    </section>
+  </main>
+</div>
+
+<!-- ===== ゲーム画面 ===== -->
+<div id="game" hidden>
+  <canvas id="board" aria-label="石川県の3D路線盤面"></canvas>
+  <div id="overlay"></div>
+
+  <div class="hud-top">
+    <div id="turnBox" class="hud-card"></div>
+    <div id="cal" class="hud-card"></div>
+    <button id="destBox" class="hud-card" title="目的地を見る"></button>
+    <div class="tools hud-card">
+      <button id="zIn" title="寄る" aria-label="寄る">＋</button>
+      <button id="zOut" title="引く" aria-label="引く">－</button>
+      <button id="zFit" title="全体を見る" aria-label="全体を見る">⛶</button>
+      <button id="follow" title="手番の人を追いかける" aria-pressed="true">追尾</button>
+      <button id="ff" title="CPUの手番を早送り" aria-pressed="false">⏩CPU</button>
+      <button id="quality" title="画質（遅いときは下げる）">画質</button>
+      <button id="snd" title="効果音" aria-pressed="true">音</button>
+      <button id="help" title="あそびかた" aria-label="あそびかた">？</button>
+    </div>
+  </div>
+
+  <aside id="players" aria-label="プレイヤー"></aside>
+  <div id="steps" hidden></div>
+  <div id="dock" aria-live="polite"></div>
+
+  <div id="feed">
+    <button id="feedToggle" aria-expanded="false">できごと</button>
+    <ol id="log"></ol>
+  </div>
+</div>
+
+<div id="dice" hidden aria-live="assertive"></div>
+<div id="cutin" hidden role="status"></div>
+<div id="slot" hidden role="status"></div>
+<div id="toast" aria-live="polite"></div>
+<div id="modal" hidden role="dialog" aria-modal="true"><div class="box"><div id="modalBody"></div><div id="modalBtns"></div></div></div>
+
+<template id="rulesTpl">
+  <div class="rule"><b class="sq" style="background:#2a6fd6">＋</b><div><b>プラス駅</b>スロットで決まったお金がもらえる。夏は多く、冬は少ない。</div></div>
+  <div class="rule"><b class="sq" style="background:#d23a35">−</b><div><b>マイナス駅</b>スロットで決まったお金を払う。夏は少なく、冬は多い。</div></div>
+  <div class="rule"><b class="sq" style="background:#f1c232">札</b><div><b>カード駅</b>カードが1枚もらえる。決算のたびに上カード駅・特上カード駅に変わることがある。</div></div>
+  <div class="rule"><b class="sq" style="background:#2f9a5a">店</b><div><b>カード売り場</b>カードの売り買い。売り場ごとに品ぞろえが違い、年や資産で変わる。</div></div>
+  <div class="rule"><b class="sq" style="background:#7b4bb5">渦</b><div><b>かくれ道</b>ほかのかくれ道のどれかへ飛ぶ。</div></div>
+  <div class="rule"><b class="sq" style="background:#e2558f">福</b><div><b>福引き所</b>当たれば大金。<b class="sq" style="background:#1aa3a8">写</b>写し所はカードを1枚複製できる。</div></div>
+  <div class="rule"><b class="sq" style="background:#2b2f45">谷</b><div><b>ふぶき谷</b>ふぶき小僧のすみか。お金を取られ、いらないカードを押し付けられる。</div></div>
+  <div class="rule"><b class="sq st"></b><div><b>物件駅</b>駅ごとの物件（農林・水産・食品・工業・観光・商業）を買える。毎年3月の決算で「価格×収益率」が入り、駅の物件を全部持つと<b>独占</b>で2倍。屋根が金色の駅は⛽<b>給油駅</b>（移動カードが満タンに）。</div></div>
+  <div class="rule"><b class="sq dest">🚩</b><div><b>目的地</b>サイコロの目でちょうど止まると到着。一番に着くと援助金、借金があれば帳消し。</div></div>
+  <div class="rule"><b class="sq debt">⛄</b><div><b>ふぶき小僧</b>誰かが目的地に着くと、目的地からいちばん遠い人に付く。すれ違ったり追いついたりすると移る。手番の終わりにいたずらをし、長く付くと「大ふぶき」に変わる。</div></div>
+  <div class="rule"><b class="sq debt">¥</b><div><b>お金が足りないとき</b>物件を半額で売って埋める。それでも足りなければ借金。</div></div>
+  <p class="rule-note">サイコロは1個。移動カード（のと急行・かが特急など）で2〜8個に増やせる。燃料（●）がある間なんども使え、給油駅で満タンに戻る。最終年の3月の決算で総資産（所持金＋物件の価格）が一番多い人の勝ち。<br>操作：大きなボタンを押していけば進む。地図はドラッグで移動、ホイール・ピンチで拡大縮小。キーボード：Space＝サイコロ、C＝カード、←→＝行き先えらび、Enter＝決定</p>
+</template>
+
+<script type="module" src="game.js"></script>
+</body>
+</html>

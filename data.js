@@ -1,0 +1,167 @@
+// いしかわ鉄道すごろく：データと盤面のグラフ・ルールの定数
+import { MAP } from './map.js';
+// 盤面は tools/buildmap.py が places/*.json（石川県内の地名と名物）から作る
+export const TERRAIN = MAP.terrain;
+export const BOUNDS = MAP.bounds;          // [x0, y0, x1, y1]（マス目）
+const S = MAP.S;                           // 50駅版の地図からの拡大率
+
+// ================= ルールの定数（仮の値はここにまとめる） =================
+export const RULE = {
+  START_MONTH: 4,          // 仮：4月はじまり、1巡で1か月
+  MAX_CARDS: 8,            // 仮：手札の上限
+  DEST_PASS_STOPS: false,  // 目的地はちょうど止まったときだけ到着（true で通り過ぎても到着）
+  DEBT_ON_ARRIVAL: 'wipe', // 到着時の借金：'wipe'＝帳消し、'repay'＝援助金で返す
+  START_MONEY: 10000,      // 1億円（単位は万円）
+  START_STATION: '金沢',
+  BASE_DICE: 1,
+  SELL_RATE: 0.5,          // 物件の売値は買値の半額
+  CARD_SELL_RATE: 0.5,     // カードの売値
+  MONO_MULT: 2,            // 独占で収益2倍
+  // 援助金 =（基本 + 1マスあたり × 前の目的地からの距離）×（1 + 年ごとの伸び ×（年−1））
+  BONUS: { base: 2000, perStep: 120, yearRate: 0.2 },
+  DEST_RANGE: [12, 40],    // 仮：次の目的地は前の目的地から 12〜40 マスの駅から選ぶ
+  // プラス・マイナス駅のスロット：基本の幅 × 季節の倍率 ×（1 + 年ごとの伸び ×（年−1））
+  SLOT: { min: 200, max: 1600, step: 50, yearRate: 0.25 },
+  SEASON_MULT: { plus: { 春: 1, 夏: 1.8, 秋: 1, 冬: 0.5 }, minus: { 春: 1, 夏: 0.5, 秋: 1, 冬: 1.8 } },
+  CARD_UPGRADE_P: 0.3,     // 決算のたびにカード駅が上位に変わる確率（最大2段階）
+  IMP: { evolveAfter: 6, evolveP: 0.25, strongMonths: 3 }, // 厄介者：付いて6か月たつと毎月25%で強化、3か月で戻る
+  SNOWBOUND_P: 0.35,       // 冬の豪雪で動けなくなる確率（奥能登・白山麓）
+  LOTTERY: [[0.08, 30000], [0.22, 5000], [0.4, 1000]], // 宝くじ：[確率, 賞金(×年の伸び)]
+  HOME_FEE: 0.1,           // 厄介者の本拠地：所持金の1割（最低1000万）
+  SPEED_FF: 0.18,          // CPU早送りの速さ
+};
+export const SEASON_OF = m => m >= 3 && m <= 5 ? '春' : m >= 6 && m <= 8 ? '夏' : m >= 9 && m <= 11 ? '秋' : '冬';
+
+// ================= 物件の種類 =================
+export const CATS = { 農林: '#5e8f32', 水産: '#2c6fb3', 食品: '#d07a1e', 工業: '#6b6f78', 観光: '#c0396b', 商業: '#8a5a2b' };
+const CAT_RULES = [
+  ['観光', /旅館|民宿|宿$|ロッジ|スキー場|遊覧|水族館/],
+  ['工業', /工場|発電|建機|工房|窯元|漆器|仏壇|ガラス|輪島塗|金箔|友禅|トラックターミナル|織物/],
+  ['水産', /漁|魚|かに|いか|牡蠣|寿司|鮮魚|海鮮|ふぐ|干物|はまぐり|鮎|海女|塩田/],
+  ['農林', /農|園$|梨|ぶどう|ブルーベリー|いちじく|トマト|炭焼|ころ柿|千枚田カフェ|棚田/],
+  ['食品', /菓子|まんじゅう|ゆべし|餅|酒|蔵|どぶろく|ラーメン|そば|うどん|パン|ジェラート|料亭|料理|食堂|たまご|おにぎり|葛|塩焼/],
+  ['商業', /売店|みやげ|グッズ|書店|レンタカー|レストラン|ショップ|貝細工|の店$/],
+  ['観光', /温泉|展望|資料館|館|カフェ|茶屋|キャンプ|海の家|サーフ|ドライブ|みやげ|ホール|公園|鐘|苔庭|グッズ|体験|ギャラリー|やぐら|道の駅/],
+];
+export const catOf = name => (CAT_RULES.find(([, re]) => re.test(name)) || ['商業'])[0];
+
+// ================= カード（名前はすべてオリジナル） =================
+// kind: move=燃料タンク式の移動、one=使い切り、junk=使えない（厄介者に押し付けられる）
+export const CARDS = {
+  noto:    { name: 'のと急行', kind: 'move', dice: 2, tank: 5, price: 800, tier: 0, art: 'card_exp', desc: 'サイコロ2個。5回使える（給油駅で満タン）' },
+  kaga:    { name: 'かが特急', kind: 'move', dice: 3, tank: 4, price: 1600, tier: 0, art: 'card_ltd', desc: 'サイコロ3個。4回使える（給油駅で満タン）' },
+  hakusan: { name: '白山号', kind: 'move', dice: 4, tank: 3, price: 3500, tier: 1, desc: 'サイコロ4個。3回使える（給油駅で満タン）' },
+  kinpaku: { name: '金箔ライナー', kind: 'move', dice: 6, tank: 2, price: 8000, tier: 2, desc: 'サイコロ6個。2回使える（給油駅で満タン）' },
+  ryusei:  { name: '九谷流星号', kind: 'move', dice: 8, tank: 1, oneShot: true, price: 15000, tier: 2, desc: 'サイコロ8個。1回で使い切り' },
+  tengu:   { name: '天狗のうちわ', kind: 'one', price: 1000, tier: 0, art: 'card_jump', desc: 'どこかの駅へ吹き飛ぶ（行き先はランダム）' },
+  nerai:   { name: 'ねらい撃ち札', kind: 'one', price: 3000, tier: 1, desc: 'サイコロ1個の目を1〜6から自分で決める' },
+  yuki:    { name: '雪だるま足止め', kind: 'one', price: 4000, tier: 1, desc: 'ほかの全員が3か月のあいだ1マスずつしか進めない' },
+  osukui:  { name: 'お救い札', kind: 'one', price: 5000, tier: 1, desc: '全員の借金を帳消しにする' },
+  harai:   { name: 'ふぶき払い', kind: 'one', price: 2500, tier: 1, art: 'card_shoo', desc: '自分に付いている厄介者をいちばん近い人へ追いはらう' },
+  koban:   { name: '加賀の小判', kind: 'one', price: 3000, tier: 2, shop: false, desc: '使うと 6000万円 になる（売り場では売っていない）' },
+  geta:    { name: '重たい雪下駄', kind: 'junk', price: 10, tier: 9, shop: false, desc: '使えない。売り場で引き取ってもらうしかない' },
+  shakuyo: { name: '借用証文', kind: 'junk', price: 10, tier: 9, shop: false, desc: '使えない。売り場で引き取ってもらうしかない' },
+};
+// カード駅の段階ごとの出やすさ
+export const CARD_TABLE = [
+  { name: 'カード駅', color: '#f1c232', w: { noto: 35, kaga: 25, tengu: 25, harai: 15 } },
+  { name: '上カード駅', color: '#ef8a26', w: { kaga: 25, hakusan: 25, nerai: 15, tengu: 10, yuki: 10, osukui: 10, harai: 5 } },
+  { name: '特上カード駅', color: '#d6a019', w: { hakusan: 20, kinpaku: 25, ryusei: 10, yuki: 15, osukui: 15, koban: 15 } },
+];
+const STN = new Set(MAP.stations.map(st => st[0]));
+const has = n => STN.has(n);
+// カード売り場（近くの駅の名前で置く）
+export const SHOPS = ['金沢', '近江町', '小松', '七尾', '輪島', '珠洲', '羽咋', '松任', '大聖寺', '山代温泉', '宇出津', '穴水', '津幡', '野々市', '鶴来', '根上', '白峰', '富来', '和倉温泉', '片山津温泉']
+  .filter(has).map(n => ({ name: `${n}の売り場`, near: n }));
+// 特別なマス：近くの駅を目印にして、そばの普通マスを置きかえる
+export const SPECIALS = [
+  ...['珠洲', '門前', '羽咋', '能登島', '鶴来', '片山津温泉', '一里野温泉', '内灘'].filter(has).map(n => ['warp', n]),
+  ...['和倉温泉', '小松空港', '金沢', '山中温泉', '輪島'].filter(has).map(n => ['lot', n]),
+  ...['野々市', '穴水', '七尾', '大聖寺', '宇ノ気'].filter(has).map(n => ['dup', n]),
+  ['home', has('尾小屋') ? '尾小屋' : MAP.stations[0][0]],
+];
+export const SQ = {
+  plus: { name: 'プラス駅', color: '#2a6fd6', sym: '＋' }, minus: { name: 'マイナス駅', color: '#d23a35', sym: '−' },
+  card: { name: 'カード駅', color: '#f1c232', sym: '札' }, shop: { name: 'カード売り場', color: '#2f9a5a', sym: '店' },
+  warp: { name: 'かくれ道', color: '#7b4bb5', sym: '渦' }, lot: { name: '福引き所', color: '#e2558f', sym: '福' },
+  dup: { name: '写し所', color: '#1aa3a8', sym: '写' }, home: { name: 'ふぶき谷', color: '#2b2f45', sym: '谷' },
+  st: { name: '駅', color: '#fffaf0', sym: '' },
+};
+// 給油できる駅（移動カードが満タンに戻る）
+// 給油できる駅＝市町の中心の駅（移動カードが満タンに戻る）
+export const REFUEL = ['金沢', '小松', '大聖寺', '松任', '根上', '野々市', '鶴来', '白峰', '津幡', '内灘', '宇ノ気', '羽咋', '押水', '富来', '中能登', '七尾', '穴水', '宇出津', '輪島', '珠洲', '門前'].filter(has);
+export const BIG = REFUEL;
+
+// 季節のイベント（月のはじめ）。cats の物件を持つ人に臨時収入。area で地域をしぼる
+export const EVENTS = {
+  4: { title: '兼六園の桜まつり', body: '花見客でにぎわい、観光の物件に臨時収入', cats: ['観光'], rate: 0.5, art: 'evBlue' },
+  6: { title: '能登の定置網が大漁', body: '水産の物件に臨時収入', cats: ['水産'], rate: 0.8, p: 0.6, art: 'evBlue' },
+  8: { title: '能登のキリコ祭り', body: '能登の観光・食品の物件に臨時収入', cats: ['観光', '食品'], area: 'noto', rate: 0.8, art: 'evGoal' },
+  9: { title: '加賀平野の稲刈り', body: '農林の物件に臨時収入', cats: ['農林'], rate: 0.8, p: 0.7, art: 'evBlue' },
+  11: { title: 'かに漁の解禁', body: '水産の物件に臨時収入', cats: ['水産'], rate: 1, art: 'evGoal' },
+  12: { title: '豪雪シーズン到来', body: '2月まで、奥能登と白山麓では雪で列車が止まることがある', snow: true, art: 'evRed' },
+  1: { title: '酒蔵の寒仕込み', body: '食品の物件に臨時収入', cats: ['食品'], rate: 0.6, p: 0.7, art: 'evBlue' },
+};
+export const inNoto = n => n.gy <= 24 * S;
+export const snowZone = n => n.gy <= 12 * S || (n.gy >= 52 * S && n.gx >= 10 * S);
+
+// ================= 盤面のグラフ =================
+export const nodes = [], adj = [], props = [], byName = {};
+const cellId = {};
+function nodeAt(gx, gy, extra) {
+  const k = gx + ',' + gy;
+  if (k in cellId) return cellId[k];
+  const id = cellId[k] = nodes.length;
+  nodes.push({ id, gx, gy, type: ['plus', 'plus', 'minus', 'card', 'plus', 'minus', 'plus', 'card', 'minus'][(gx * 7 + gy * 5) % 9], lv: 0, ...extra });
+  adj.push([]);
+  return id;
+}
+function link(a, b) { if (!adj[a].includes(b)) { adj[a].push(b); adj[b].push(a); } }
+MAP.stations.forEach(([name, gx, gy, kana, city, basis, ps]) => {
+  const id = byName[name] = nodeAt(gx, gy, { type: 'st', name, kana, city, basis, refuel: REFUEL.includes(name) });
+  ps.forEach(([n, cat, price, rate]) => props.push({ st: id, name: n, price, rate, cat: CATS[cat] ? cat : catOf(n), owner: -1 }));
+});
+MAP.cells.forEach(([gx, gy]) => nodeAt(gx, gy));
+MAP.links.forEach(([a, b]) => link(a, b));
+export const STATION_IDS = nodes.filter(n => n.type === 'st').map(n => n.id);
+export function distFrom(s) {
+  const d = Array(nodes.length).fill(Infinity); d[s] = 0;
+  const q = [s];
+  for (const u of q) for (const v of adj[u]) if (d[v] === Infinity) { d[v] = d[u] + 1; q.push(v); }
+  return d;
+}
+// 特別なマスを置く（目印の駅からいちばん近い普通マス）
+const used = new Set();
+const nearPlain = st => {
+  const d = distFrom(byName[st]);
+  return nodes.filter(n => n.type !== 'st' && !used.has(n.id) && d[n.id] >= 2).sort((a, b) => d[a.id] - d[b.id])[0].id;
+};
+SHOPS.forEach((s, i) => { const id = nearPlain(s.near); used.add(id); Object.assign(nodes[id], { type: 'shop', shop: i }); s.node = id; });
+SPECIALS.forEach(([t, st]) => { const id = nearPlain(st); used.add(id); nodes[id].type = t; });
+export const WARPS = nodes.filter(n => n.type === 'warp').map(n => n.id);
+export const HOME = nodes.find(n => n.type === 'home').id;
+
+// ちょうど n 歩で行けるマス → 終点ごとの経路。直前のマスには戻らない（行き止まりだけ折り返す）。
+// passStops のときは目的地を通ったらそこで止まる。状態（いるマス, 来たマス）ごとに1歩ずつ広げるので、サイコロ8個でも重くならない。
+export function reach(start, n, dest, passStops) {
+  const res = new Map(), K = (u, p) => u * 16384 + p + 1;
+  const layers = [new Map([[K(start, -1), -1]])];
+  const path = (k, key) => { const out = []; for (; k >= 0; k--) { out.push(Math.floor(key / 16384)); key = layers[k].get(key); } return out.reverse(); };
+  for (let k = 1; k <= n; k++) {
+    const next = new Map();
+    layers.push(next);
+    for (const key of layers[k - 1].keys()) {
+      const u = Math.floor(key / 16384), prev = key % 16384 - 1;
+      let nb = adj[u].filter(v => v !== prev);
+      if (!nb.length) nb = adj[u];
+      for (const v of nb) {
+        const nk = K(v, u);
+        if (next.has(nk)) continue;
+        next.set(nk, key);
+        if (passStops && v === dest) { if (!res.has(v)) res.set(v, path(k, nk)); next.delete(nk); }
+      }
+    }
+  }
+  for (const key of layers[n].keys()) { const u = Math.floor(key / 16384); if (!res.has(u)) res.set(u, path(n, key)); }
+  return res;
+}
