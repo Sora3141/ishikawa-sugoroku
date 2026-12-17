@@ -16,7 +16,7 @@ from shapely.geometry import Polygon, box
 from shapely.ops import unary_union
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-XS = float(os.environ.get('XS', 1.3))          # 東西だけ広げる倍率
+XS = float(os.environ.get('XS', 1.4))          # 東西だけ広げる倍率
 URL = 'https://raw.githubusercontent.com/dataofjapan/land/master/japan.geojson'
 TPATH = f'{ROOT}/tools/terrain.json'
 T = json.load(open(TPATH))
@@ -97,7 +97,16 @@ O = T['old']
 out = dict(T)
 out['ishikawa'] = coords(ISH); out['notojima'] = coords(NJ)
 out['toyama'] = neighbor('富山県'); out['gifu'] = neighbor('岐阜県'); out['fukui'] = neighbor('福井県')
-out['lakes'] = [[*r2(remap(x, y)), round(rx * XS, 2), ry, *rest] for x, y, rx, ry, *rest in O['lakes']]
+# 湖：OpenStreetMap の本物の形（tools/lakes.json）を同じ変換で置く。本物の大きさだと河北潟でも 7 マスほどで見えないので、
+# 形はそのまま重心のまわりに LAKE_S 倍に広げる（盤の上の大きさは前の楕円とほぼ同じ）
+LAKE_S, LAKE_COAST, LAKES = float(os.environ.get('LAKE_S', 2.5)), 1.1, ('河北潟', '柴山潟', '木場潟')
+out['lakes'] = []
+for lk in json.load(open(f'{ROOT}/tools/lakes.json'))['lakes']:
+    if lk['name'] not in LAKES: continue
+    q = affinity.scale(Polygon([g(*c) for c in lk['ring']]).buffer(0), LAKE_S, LAKE_S, origin='centroid')
+    q = q.intersection(ISH.buffer(-LAKE_COAST)).simplify(.05, preserve_topology=True)   # 広げても海とのあいだの砂丘（内灘など）は残す
+    if q.geom_type != 'Polygon': q = max(q.geoms, key=lambda r: r.area)
+    out['lakes'].append([lk['name'], coords(q)])
 out['mountains'] = [[*r2(remap(x, y)), s, *rest] for x, y, s, *rest in O['mountains']]
 out['forests'] = [r2(remap(*p)) for p in O['forests']]
 out['fields'] = [r2(remap(*p)) for p in O['fields']]

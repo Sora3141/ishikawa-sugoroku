@@ -7,13 +7,15 @@
 5. 空いた内陸には山を置く
 使い方: python3 tools/buildmap.py  （TEST=1 で地名データなしの試し）
 """
-import json, math, glob, heapq, os, random
+import json, math, glob, heapq, os, random, sys
+if os.environ.get('PYTHONHASHSEED') != '0':   # 集合の順番を毎回同じにする（同じ入力なら同じ盤になるように）
+    os.execve(sys.executable, [sys.executable, *sys.argv], {**os.environ, 'PYTHONHASHSEED': '0'})
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T = json.load(open(f'{ROOT}/tools/terrain.json'))
 ANCH = {n: (x, y) for n, x, y in json.load(open(f'{ROOT}/tools/anchors.json'))}
-S = float(os.environ.get('S', 2.5))       # 今の地図からの拡大率
+S = float(os.environ.get('S', 2.6))       # 今の地図からの拡大率
 MIN_GAP = 2                               # 駅どうしの最小のあき（チェビシェフ距離）
 random.seed(1)
 
@@ -43,8 +45,12 @@ else:
     # 能登島は駅が 8 つあるので、盤の上では少し大きく描く（本家も都市部を大きくしている）
     _cx = sum(x for x, y in T['notojima']) / len(T['notojima']); _cy = sum(y for x, y in T['notojima']) / len(T['notojima'])
     NJ = T['notojima'] = [[_cx + (x - _cx) * 1.25, _cy + (y - _cy) * 1.25] for x, y in T['notojima']]
-def in_lake(x, y, pad=.25):
-    return any(((x - lx) / (rx + pad)) ** 2 + ((y - ly) / (ry + pad)) ** 2 < 1 for lx, ly, rx, ry, *_ in T['lakes'])
+def in_lake(x, y, pad=.25):   # 湖は [名前, 輪郭] （geoterrain.py が本物の形で作る）。前の楕円 [x, y, rx, ry, 名前] にも対応
+    for lk in T['lakes']:
+        if isinstance(lk[0], str):
+            if in_poly(x, y, lk[1]) or poly_dist(x, y, lk[1]) < pad: return True
+        elif ((x - lk[0]) / (lk[2] + pad)) ** 2 + ((y - lk[1]) / (lk[3] + pad)) ** 2 < 1: return True
+    return False
 
 # ---------- マス目（新しい座標 = 今の座標 × S） ----------
 if GEO:   # 輪郭の外まわり 1.5 だけ広く
@@ -384,7 +390,7 @@ def sc(pts): return [[round(x * S, 2), round(y * S, 2)] for x, y in pts]
 TER = {
     'ishikawa': sc(ISH), 'notojima': sc(NJ),
     'toyama': sc(T['toyama']), 'gifu': sc(T['gifu']), 'fukui': sc(T['fukui']),
-    'lakes': [[x * S, y * S, rx * S, ry * S, *r] for x, y, rx, ry, *r in T['lakes']],
+    'lakes': [[lk[0], sc(lk[1])] if isinstance(lk[0], str) else [lk[0] * S, lk[1] * S, lk[2] * S, lk[3] * S, *lk[4:]] for lk in T['lakes']],
     'mountains': mountains,
     'forests': sc([f[:2] for f in T['forests']]),
     'fields': [[x * S, y * S] for x, y in T['fields']],

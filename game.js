@@ -946,7 +946,7 @@ async function destRoulette(first) {
   const auto = !stopper || G.ff;
   G.picking = true; render(); Audio.bgm('roulette');
   const s = stageOpen('roulette', `<div class="rl-board">
-      <div class="rl-head"><span class="rl-tag">${first ? '最初の目的地' : '次の目的地'}</span><span>${esc(nodes[G.from].name)}から ${RULE.DEST_RANGE[0]}〜${RULE.DEST_RANGE[1]}マスの駅</span></div>
+      <div class="rl-head"><span class="rl-tag">${first ? '最初の目的地' : '次の目的地'}</span><span>${destHead()}</span></div>
       <div class="rl-flap"><div class="rl-name">？？？</div><div class="rl-sub">&nbsp;</div></div>
       <ul class="rl-lamps">${cands.map((id, k) => `<li data-k="${k}">${esc(nodes[id].name)}</li>`).join('')}</ul>
       <div class="rl-foot">${auto ? `<p class="rl-auto">ルーレットを回している…</p>` : `<button class="primary big rl-stop">ストップ！<small>${esc(stopper.name)}がとめる（Space・Enter）</small></button>`}</div>
@@ -1005,14 +1005,32 @@ async function newYearScene() {
 }
 
 // ---------- 目的地 ----------
+function destHead() {
+  const span = G.mode === 'sprint' ? RULE.DEST.spanSprint : RULE.DEST.span, a = destPeriod() * span + 1, b = Math.min(a + span - 1, G.years);
+  return `${a === b ? `${a}年目` : `${a}〜${b}年目`}の目的地候補 ${G.cands.length}駅`;
+}
+// 目的地の候補 16 駅（期間ごと）：盤を北から南へ bands 本の帯に分けて、帯ごとに同じ数ずつ物件駅を選ぶ（本家の候補も全国にばらけている）
+function destPeriod() { const D = RULE.DEST; return Math.floor((G.year - 1) / (G.mode === 'sprint' ? D.spanSprint : D.span)); }
+function destPool() {
+  const per = destPeriod(); G.destPools ||= {};
+  if (G.destPools[per]) return G.destPools[per];
+  const D = RULE.DEST, edge = id => per === 0 && snowZone(nodes[id]);
+  const ok = STATION_IDS.filter(id => props.some(q => q.st === id) && !edge(id) && nodes[id].name !== RULE.START_STATION);
+  const ys = ok.map(id => nodes[id].gy), y0 = Math.min(...ys), y1 = Math.max(...ys) + 1e-6;
+  const band = id => Math.floor((nodes[id].gy - y0) / (y1 - y0) * D.bands);
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const chosen = [], per1 = Math.ceil(D.cands / D.bands);
+  for (let b = 0; b < D.bands; b++) chosen.push(...shuffle(ok.filter(id => band(id) === b)).slice(0, per1));
+  const rest = shuffle(ok.filter(id => !chosen.includes(id)));
+  while (chosen.length < D.cands && rest.length) chosen.push(rest.pop());
+  return (G.destPools[per] = shuffle(chosen).slice(0, D.cands).sort((a, b) => nodes[a].gy - nodes[b].gy));
+}
 function newDest(from = G.dest >= 0 ? G.dest : byName[RULE.START_STATION]) {
   G.from = from;
-  const [lo, hi] = RULE.DEST_RANGE;
-  const df = distFrom(G.from), far = STATION_IDS.filter(s => s !== G.from && df[s] >= lo && df[s] <= hi);
-  const pool = far.length ? far : STATION_IDS.filter(s => s !== G.from);
-  G.dest = pick(pool);
-  // ルーレットに並べる駅（目的地をふくむ最大16駅、北から南の順）
-  G.cands = [G.dest, ...pool.filter(s => s !== G.dest).sort(() => Math.random() - .5).slice(0, 15)].sort((a, b) => nodes[a].gy - nodes[b].gy);
+  const df = distFrom(G.from);
+  G.cands = destPool();
+  const pool = G.cands.filter(s => s !== G.dest && s !== G.from);
+  G.dest = pick(pool.length ? pool : G.cands);
   G.dist = distFrom(G.dest);
   const { base, perStep, yearRate } = RULE.BONUS;
   G.bonus = round10((base + perStep * df[G.dest]) * yearMult(yearRate));
@@ -1510,7 +1528,7 @@ async function devilDrain(p) {
 }
 const SAVE_V = 2;   // 盤面（マスの並び）が変わったら上げる。古いセーブは「つづきから」に出さない
 // オートセーブ（本家と同じく毎月）。月のはじめの状態を保存し、つづきはその月から
-const SAVE_KEYS = ['cands', 'rankHist', 'cur', 'year', 'month', 'years', 'dest', 'from', 'bonus', 'imp', 'impKind', 'impAge', 'impStrong', 'drops', 'tennyo', 'hist', 'cpuLv'];
+const SAVE_KEYS = ['cands', 'destPools', 'mode', 'rankHist', 'cur', 'year', 'month', 'years', 'dest', 'from', 'bonus', 'imp', 'impKind', 'impAge', 'impStrong', 'drops', 'tennyo', 'hist', 'cpuLv'];
 function autosave() {
   store.set('save', { v: SAVE_V, at: Date.now(), speed: SPEED, g: Object.fromEntries(SAVE_KEYS.map(k => [k, G[k]])),
     players: G.players.map(({ shown, ...p }) => p), owners: props.map(q => q.owner), cardLv: nodes.map(n => n.type === 'card' ? n.lv : 0) });
@@ -1795,7 +1813,7 @@ async function start() {
   if (cfg.mode === 'sprint') cfg.years = SPRINT.years;
   store.set('setup', cfg);
   document.removeEventListener('keydown', setupKey, true);
-  G.years = cfg.years; G.cpuLv = cfg.cpuLv; SPEED = cfg.speed;
+  G.years = cfg.years; G.cpuLv = cfg.cpuLv; G.mode = cfg.mode; G.destPools = {}; SPEED = cfg.speed;
   const startId = byName[RULE.START_STATION];
   G.players = ps.map(p => ({ name: p.name, color: COLORS[p.i], cpu: p.type === 'cpu', art: p.i, money: RULE.START_MONEY, pos: startId, cards: [newCard('noto'), ...(cfg.mode === 'sprint' ? SPRINT.cards.map(newCard) : [])], fx: { slow: 0, low: 0 } }));
   $('#setup').hidden = true; $('#game').hidden = false;

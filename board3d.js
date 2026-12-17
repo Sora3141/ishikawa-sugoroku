@@ -165,11 +165,19 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   const home = [landMesh(ishiPts, .38, landMat, '#8f6c45'), landMesh(notoPts, .38, landMat, '#8f6c45')];
   const onLand = (x, y) => inPoly(x, y, TERRAIN.ishikawa) || inPoly(x, y, TERRAIN.notojima);
   // 湖・川
-  TERRAIN.lakes.forEach(([x, y, rx, ry]) => {
-    const [wx, wz] = W(x, y);
-    const shore = new THREE.Mesh(new THREE.CircleGeometry(1, 32), lam('#e3d29c')); shore.rotation.x = -Math.PI / 2; shore.scale.set(rx * CELL + .25, ry * CELL + .25, 1); shore.position.set(wx, LAND + .008, wz); scene.add(shore);
-    const m = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshPhongMaterial({ color: '#4aa6dc', shininess: 80, specular: '#cdeeff' }));
-    m.rotation.x = -Math.PI / 2; m.scale.set(rx * CELL, ry * CELL, 1); m.position.set(wx, LAND + .015, wz); scene.add(m);
+  // 湖：本物の形（[名前, 輪郭]、tools/geoterrain.py）。前の楕円 [x, y, rx, ry] なら丸く作る
+  const lakePolys = TERRAIN.lakes.map(l => typeof l[0] === 'string' ? l[1]
+    : Array.from({ length: 36 }, (_, k) => [l[0] + l[2] * Math.cos(k / 36 * Math.PI * 2), l[1] + l[3] * Math.sin(k / 36 * Math.PI * 2)]));
+  const flatShape = (pts, y, mat) => {
+    const sh = new THREE.Shape();
+    pts.forEach(([gx, gy], i) => { const [x, z] = W(gx, gy); i ? sh.lineTo(x, -z) : sh.moveTo(x, -z); });
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), mat); m.rotation.x = -Math.PI / 2; m.position.y = y; m.receiveShadow = true; scene.add(m); return m;
+  };
+  const lakeMat = new THREE.MeshPhongMaterial({ color: '#4aa6dc', shininess: 80, specular: '#cdeeff' }), lakeShore = lam('#e3d29c');
+  lakePolys.forEach((pts, k) => {
+    const p = jitter(pts, .12, 40 + k);
+    flatShape(offsetPoly(p, .25), LAND + .008, lakeShore);
+    flatShape(p, LAND + .015, lakeMat);
   });
   for (let i = 1; i < TERRAIN.river.length; i++) {
     const [ax, az] = W(...TERRAIN.river[i - 1]), [bx, bz] = W(...TERRAIN.river[i]), len = Math.hypot(bx - ax, bz - az);
@@ -196,7 +204,8 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     return false;
   };
   const mark = (x, y, r) => { const k = Math.floor(x) + ',' + Math.floor(y); placed.has(k) ? placed.get(k).push([x, y, r]) : placed.set(k, [[x, y, r]]); };
-  const lakeNear = (x, y) => TERRAIN.lakes.some(([lx, ly, rx, ry]) => ((x - lx) / (rx + .6)) ** 2 + ((y - ly) / (ry + .6)) ** 2 < 1);
+  const polyDist = (x, y, pts) => { let d = Infinity; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) d = Math.min(d, segDist(x, y, pts[j][0], pts[j][1], pts[i][0], pts[i][1])); return d; };
+  const lakeNear = (x, y) => lakePolys.some(pts => inPoly(x, y, pts) || polyDist(x, y, pts) < .6);
   const onMt = (x, y, k = 1.15) => TERRAIN.mountains.some(([mx, my, ms]) => Math.hypot(x - mx, y - my) < ms * k);
   const riverNear = (x, y) => TERRAIN.river.some((p, i) => i && segDist(x, y, ...TERRAIN.river[i - 1], ...p) < .5);
   const free = (x, y, r) => onLand(x, y) && !busy(x, y, r) && !crowded(x, y, r) && !lakeNear(x, y) && !riverNear(x, y);

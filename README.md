@@ -4,7 +4,7 @@
 
 **遊ぶ → https://sora3141.github.io/ishikawa-sugoroku/**
 
-- 石川県内の実在の地名 341 駅・1578 マス。駅をタップすると、その土地の説明と物件が見られる
+- 石川県内の実在の地名 341 駅・1844 マス。駅をタップすると、その土地の説明と物件が見られる
 - サイコロで進んで物件を買い、目的地に一番乗りすると援助金がもらえる
 - 雪の妖怪「ふぶき小僧」がいたずらをしにくる
 - 盤面は Three.js で作ったジオラマ。季節で景色が変わる
@@ -13,11 +13,15 @@
 
 駅のデータは `places/*.json`（地名・読み・市町・説明・物件）。
 位置は国土地理院の住所検索で確かめている。
+県の輪郭と湖は本物の形から作る（東西だけ 1.4 倍、能登島と湖は見やすいように 1.4〜2.5 倍）。
 
 ```bash
-python3 tools/buildmap.py   # places/*.json → map.js
+XS=1.4 python3 tools/geoterrain.py   # 県境・湖の形 → tools/terrain.json
+S=2.6 python3 tools/buildmap.py      # places/*.json と terrain.json → map.js
 ```
 
 ## 使っているもの
 
 - [three.js](https://threejs.org/)（MIT License、`vendor/three-LICENSE.txt`）
+- 県境：[dataofjapan/land](https://github.com/dataofjapan/land)（japan.geojson）
+- 湖の形：© [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors（ODbL、`tools/lakes.json`）
