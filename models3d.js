@@ -406,6 +406,7 @@ export function applyModels(board) {
       Paddy: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .3, flatShading: true }),
       Bank: snowy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, flatShading: true }), 'k'),
     };
+    MAT.Back = MAT.Bank;   // 千枚田の段のはしの土手と丘のうしろ（平らな地面に置くときだけ見せる）
     const add = (name, pos, rotY) => {
       if (!src[name]) return null;
       const g = new THREE.Group(); g.position.copy(pos); g.rotation.y = rotY;
@@ -448,7 +449,8 @@ export function applyModels(board) {
         pos = new THREE.Vector3(bx, y0 - .004, bz).addScaledVector(dir, -.55 * 1.6); rot = Math.atan2(dir.x, dir.z);
       }
       tops.visible = banks.visible = false;
-      add('senmaida', pos, rot).scale.y = S.ky || 1; done.push('senmaida');
+      const sg = add('senmaida', pos, rot); sg.scale.y = S.ky || 1; done.push('senmaida');
+      if (S.slope) sg.children.forEach(m => { if (m.material === MAT.Back && m.geometry === src.senmaida.Back) m.visible = false; });   // 斜面では盤の起伏（森の丘）が土手の代わり。模型の土手の角がのぞかないように隠す
     } else console.warn('今の千枚田が見つからない');
     // 季節：雪・もみじ・千枚田の色
     const LEAF = { 春: '#a7cf72', 夏: '#4e8a3c', 秋: '#cf4a2a', 冬: '#7d6a58' }, c = new THREE.Color();

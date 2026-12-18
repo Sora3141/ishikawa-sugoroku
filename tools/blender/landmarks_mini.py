@@ -7,7 +7,7 @@
             腰はなまこ壁（黒い平瓦に白い目地の斜め格子）、鉛瓦の白っぽい屋根、出格子窓、千鳥破風。前に内堀と芝。K=1/39
   pagoda    那谷寺の三重塔。奇岩の岩山の上の石の基壇に、素木（すがい）の塔、こけら葺きの茶色い屋根（反りが強い）、組物、
             二・三重の縁と高欄、相輪（九輪・水煙・宝珠）。うしろに杉、横にもみじ（葉の色は季節でかわる）。K=1/15
-  senmaida  白米千枚田。海へ下る扇の斜面に、波打つ等高線の細い田が 9 段。田の面（Paddy）とあぜ・法面（Bank）は盤の季節の色。盤の単位で直接組む
+  senmaida  白米千枚田。海へ下る扇の斜面に、波打つ等高線の細い田が 9 段。田の面（Paddy）とあぜ・法面（Bank）は盤の季節の色。段のはしの土手と丘のうしろ（Back）は平らな地面に置くときだけ使う。盤の単位で直接組む
   mitsuke   見附島（軍艦島）。細長い船の形（舳先は陸へとがって低く、船尾の海側が高い）の珪藻土の崖（白っぽい地層の縞・波の削ったくぼみ）、上は松の森、根もとは波の削った岩だな。K=1/33
   wakura    和倉温泉の大きな旅館。高さのちがう 3 棟（20・15・11 階）の客室棟に、海向きのベランダの帯、いちばん高い棟の屋上に瓦の楼、
             前に黒瓦の入母屋の玄関棟と車寄せ。K=1/60
@@ -356,7 +356,7 @@ def pagoda():
 
 # ================= 白米千枚田（盤の単位で直接） =================
 def senmaida():
-    paddy, bank, body = B(), B(), B()
+    paddy, bank, body, back = B(), B(), B(), B()   # back：段のはしの土手と丘のうしろの円すい（平らな地面に置くときだけ使う。斜面では盤の起伏が代わり）
     rng = random.Random(11)
     NR = 9; H = .32; SK = -.4
     rad = lambda t, th: .34 + t * .152 + .03 * math.sin(3.1 * th + 1.7 * t) + .016 * math.sin(7.3 * th + 2.1 * t)
@@ -399,24 +399,24 @@ def senmaida():
             th = sg * s; dirv = V(math.cos(th), 0, -math.sin(th)) * sg
             push = dirv * ((y - SK) * .9)
             q = [P(rad(t, th), th, y + .012), P(rad(t + 1, th) + .01, th, y + .012), P(rad(t + 1, th) + .01, th, SK) + push, P(rad(t, th), th, SK) + push]
-            bank.face(q, "#a9a9a9", hint=dirv + UP)
-    # いちばん上の段の内側（山へつづく土手）
+            back.face(q, "#a9a9a9", hint=dirv + UP)
+    # いちばん上の段の内側（山へつづく土手。これも back）
     s = span(0); ths = [-s + 2 * s * i / 36 for i in range(37)]
     hill = top(0) + .03
     for x0, x1 in zip(ths, ths[1:]):
-        bank.face([V(0, hill, 0), P(rad(0, x0), x0, top(0) + .012), P(rad(0, x1), x1, top(0) + .012)], "#c8c8c8", hint=(0, 1, 0))
+        back.face([V(0, hill, 0), P(rad(0, x0), x0, top(0) + .012), P(rad(0, x1), x1, top(0) + .012)], "#c8c8c8", hint=(0, 1, 0))
     # 丘のうしろ：かなめから後ろへ、寝かせた半分の円すい（段のはしの土手とつなぐ）
     apex, Rb = V(0, hill, 0), (hill - SK) * .9
-    back = [-s - (2 * math.pi - 2 * s) * i / 16 for i in range(17)]
-    for x0, x1 in zip(back, back[1:]):
+    arc = [-s - (2 * math.pi - 2 * s) * i / 16 for i in range(17)]
+    for x0, x1 in zip(arc, arc[1:]):
         p0, p1 = P(Rb, x0, SK), P(Rb, x1, SK)
-        bank.face([apex, p0, p1], "#b4b4b4", hint=(p0 + p1) / 2 + UP * .5)
+        back.face([apex, p0, p1], "#b4b4b4", hint=(p0 + p1) / 2 + UP * .5)
     for sg in (-1, 1):
         th = sg * s; dirv = V(math.cos(th), 0, -math.sin(th)) * sg; push = dirv * ((top(0) - SK) * .9)
         q0, q1, q2 = P(rad(0, th), th, top(0) + .012), P(rad(0, th), th, SK) + push, P(Rb, th, SK)
-        bank.face([apex, q0, q1], "#a9a9a9", hint=dirv + UP)
-        bank.face([apex, q1, q2], "#a9a9a9", hint=dirv + UP)
-    return paddy, bank, body
+        back.face([apex, q0, q1], "#a9a9a9", hint=dirv + UP)
+        back.face([apex, q1, q2], "#a9a9a9", hint=dirv + UP)
+    return paddy, bank, body, back
 
 # ================= 見附島 =================
 def mitsuke():
@@ -602,7 +602,7 @@ def material(name, rough, metal=0.0):
     m.node_tree.links.new(ca.outputs["Color"], bsdf.inputs["Base Color"])
     MATS[name] = m; return m
 
-ROUGH = {"Body": (.82, 0), "Roof": (.4, .12), "Glass": (.15, .3), "Light": (.5, 0), "Leaf": (.85, 0), "Paddy": (.3, 0), "Bank": (.9, 0)}
+ROUGH = {"Body": (.82, 0), "Roof": (.4, .12), "Glass": (.15, .3), "Light": (.5, 0), "Leaf": (.85, 0), "Paddy": (.3, 0), "Bank": (.9, 0), "Back": (.9, 0)}
 OBJS, META = [], {}
 def emit(name, groups, parts, K):
     tris = 0; bbox = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9]
@@ -618,7 +618,7 @@ def emit(name, groups, parts, K):
 
 emit("castle", ("Body", "Roof", "Glass"), castle(), 1 / 39)
 emit("pagoda", ("Body", "Roof", "Leaf"), pagoda(), 1 / 15)
-emit("senmaida", ("Paddy", "Bank", "Body"), senmaida(), 1.0)
+emit("senmaida", ("Paddy", "Bank", "Body", "Back"), senmaida(), 1.0)
 emit("mitsuke", ("Body",), mitsuke(), 1 / 33)
 emit("wakura", ("Body", "Roof", "Glass"), wakura(), 1 / 60)
 emit("rokkozaki", ("Body", "Glass", "Light"), rokkozaki(), 1 / 15)
