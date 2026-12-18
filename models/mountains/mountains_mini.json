@@ -1,0 +1,27 @@
+{
+ "n": 65,
+ "kinds": {
+  "yama_a": {
+   "tris": 4500
+  },
+  "yama_b": {
+   "tris": 4499
+  },
+  "yama_c": {
+   "tris": 4500
+  },
+  "yama_d": {
+   "tris": 4499
+  },
+  "yama_e": {
+   "tris": 4500
+  },
+  "yama_f": {
+   "tris": 4500
+  },
+  "hakusan": {
+   "tris": 14000
+  }
+ },
+ "total_tris_one_each": 40998
+}
