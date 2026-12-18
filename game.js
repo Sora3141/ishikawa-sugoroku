@@ -74,9 +74,15 @@ const sqColor = n => n.type === 'card' ? CARD_TABLE[n.lv].color : SQ[n.type].col
 const Audio = createAudio(store);
 const SFX = new Proxy({}, { get: (_, k) => () => Audio.sfx(k) });   // SFX.coin() のように鳴らす
 const jingle = name => Audio.jingle(name);
-// 場面の BGM：ふぶき小僧が付いている人の番はその曲、ほかは季節の曲
+// 場面の BGM：船の航路の上なら船の曲、急行カードで走っているあいだは乗り物の曲（本家のように急行の組と上の組で2曲）、
+// ふぶき小僧が付いている人の番はその曲、ほかは季節の曲
 const SEASON_BGM = { 春: 'spring', 夏: 'summer', 秋: 'autumn', 冬: 'winter' };
-function fieldMusic() { Audio.bgm(G.imp >= 0 && G.imp === G.cur ? (IMP_KINDS[G.impKind].strong ? 'storm' : 'imp') : SEASON_BGM[season()]); }
+const RIDE_BGM = { noto: 'express', kaga: 'express', hakusan: 'express', kinpaku: 'liner', ryusei: 'liner' };
+let ride = null;   // いま乗っている急行カードの曲（走り終わると null）
+function fieldMusic() {
+  const p = G.players?.[G.cur];
+  Audio.bgm(p && nodes[p.pos]?.sea ? 'sea' : ride || (G.imp >= 0 && G.imp === G.cur ? (IMP_KINDS[G.impKind].strong ? 'storm' : 'imp') : SEASON_BGM[season()]));
+}
 function log(s) {
   const li = document.createElement('li'); li.innerHTML = s;
   $('#log').prepend(li);
@@ -572,7 +578,9 @@ async function rollDice(k, max = 6, fixed) {
   for (let t = 0; t < 10; t++) {
     vals = dies.map(() => 1 + rnd(max));
     dies.forEach((d, i) => { d.innerHTML = face(vals[i]); });
-    SFX.dice(); await wait(55);
+    // 転がる「カチャ」：めくれるたびに毎回は鳴らさず、サイコロの数（3つまで）だけ少しずらして重ねる。同じ間で刻むと拍子木のように聞こえる
+    for (let d = 0; d < Math.min(k, 3); d++) if (t === 0 || Math.random() < .7) setTimeout(SFX.dice, d ? Math.random() * 30 : 0);
+    await wait(55);
   }
   if (fixed === 'six') { vals = dies.map(() => 6); dies.forEach(d => { d.innerHTML = face(6); }); }
   else if (fixed) { vals = [fixed]; dies[0].innerHTML = face(fixed); }
@@ -614,6 +622,7 @@ async function walk(p, path) {
   await board.runPath(i, path, 230 * speedNow(), k => {
     if (k < path.length - 1) steps(path.length - k - 1);
     p.pos = path[k]; SFX.step();
+    fieldMusic();   // 航路に出たら船の曲、港にもどったら元の曲（同じ曲ならそのまま）
     passImp(p); pickDrops(p);
   });
   steps(null); render();
@@ -706,7 +715,9 @@ async function useCard(p, k) {
   if (d.kind === 'move') {
     c.fuel--; if (d.oneShot) p.cards.splice(k, 1);
     board.setVehicle(i, c.id);   // 本家のように、その急行の列車に乗りかえて走る（手番の終わりにもどる）
-    await move(p, d.dice); return true;
+    ride = RIDE_BGM[c.id] || null; fieldMusic();   // 走るあいだは乗り物の曲。止まったらいつもの曲へ
+    try { await move(p, d.dice); } finally { ride = null; fieldMusic(); }
+    return true;
   }
   p.cards.splice(k, 1);
   if (c.id === 'tengu') { let to; do to = pick(STATION_IDS); while (to === p.pos); await teleport(p, to, 'びゅーん！'); return true; }

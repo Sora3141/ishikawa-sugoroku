@@ -34,6 +34,10 @@ node tools/audio_build.mjs --stems title    # 楽器ごとの音の大きさ（�
 
 `audio/midi/*.mid` は GarageBand で開ける（楽器を替えて書き出し直せる）。`tools/audition.html` はブラウザで聴くための一覧。
 音づくりのうち、楽器の割り当ては `tools/audio_build.mjs` の `DEFAULT`・`STYLE`、ドラムは `KITS`・`SONG_KIT`。
+サイコロの音は Logic の効果音素材「Small Wood Sticks」から1打ずつ切り出して使う（`CLACK`。素材そのものは入れていない）。
+
+乗り物の曲は、本家のように急行の組（のと急行・かが特急・白山号＝`express`）と上の組（金箔ライナー・九谷流星号＝`liner`）の2曲で、カードで走るあいだだけ鳴る。
+船の航路のマスの上では `sea`（3拍子）が何より先に鳴る。切りかえは `game.js` の `fieldMusic`・`RIDE_BGM`。
 
 ## 使っているもの
 

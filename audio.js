@@ -96,6 +96,25 @@ const SONGS = {
     mel2: 'e4 - - - - - - - | d4 - - - - - - - | e4 - - - - - - - | e4 - - - - - - - | f4 - - - - - - - | e4 - - - - - - - | f4 - - - g4 - - - | e4 - - - - - . .',
     chords: 'C G Am Em F C Dm:4 G:4 C', bassPat: 'R---5---', compPat: 'x-------',
     drums: { k: 'x.......', h: '....x...' }, fill: { k: 'x...x.x.', o: 'x.......' } },
+  // 乗り物の曲（本家は急行の組・リニアの組・船で曲が分かれている。名前と旋律はオリジナル）
+  // 急行の旅：のと急行・かが特急・白山号で走るあいだ。ギターの裏打ちとハイハットで「ガタンゴトン」
+  express: { bpm: 152, lead: 'brass', lead2: 'flute', bass: 'bassSq', comp: 'comp',
+    mel: 'c5 - f5 g5 a5 - f5 - | g5 - e5 c5 - - . . | d5 - f5 g5 a5 - c6 - | bb5 a5 g5 - - - . . | c6 - a5 f5 c6 - a5 f5 | d6 - bb5 g5 - - g5 a5 | bb5 - a5 - g5 - e5 - | f5 - - - - - . .',
+    mel2: 'a4 - - - c5 - - - | c5 - - - g4 - - - | f4 - - - a4 - - - | d5 - - - e5 - - - | a4 - - - f5 - - - | bb4 - - - d5 - - - | g4 - - - c5 - - - | a4 - - - - - . .',
+    chords: 'F C Dm Bb:4 C:4 F Gm C7 F', bassPat: 'R.5.O.5.', compPat: '.x.x.x.x',
+    drums: { k: 'x...x...', s: '..x...x.', h: 'xxxxxxxx' }, fill: { k: 'x...x...', s: '..x.xxxx', h: 'xxxx....' } },
+  // 流星の旅：金箔ライナー・九谷流星号で走るあいだ。金管が高くのび、チェレスタが流れ星のようにきらめく
+  liner: { bpm: 164, lead: 'saw', lead2: 'celesta', bass: 'bassSq', comp: 'pad',
+    mel: 'e5 - - - a5 - - - | c#6 - - - b5 - a5 - | c6 - - - a5 - f5 - | d6 - - - b5 - g5 - | e6 - - - c#6 - a5 - | f#6 - - - e6 - d6 - | c6 - d6 - e6 - g6 - | a6 - - - - - . .',
+    mel2: 'a4 c#5 e5 a5 c#6 a5 e5 c#5 | a4 e5 a5 c#6 e6 c#6 a5 e5 | f4 a4 c5 f5 a5 f5 c5 a4 | g4 b4 d5 g5 b5 g5 d5 b4 | a4 c#5 e5 a5 c#6 a5 e5 c#5 | d5 f#5 a5 d6 f#6 d6 a5 f#5 | f5 a5 c6 a5 g5 b5 d6 b5 | a5 e5 c#5 a4 . . . .',
+    chords: 'A A F G A D F:4 G:4 A', bassPat: 'RRRRRRRR', compPat: 'x-------',
+    drums: { k: 'x..x..x.', s: '..x...x.', h: 'xxxxxxxx' }, fill: { k: 'x..x..x.', s: '....xxxx', o: 'x.......' } },
+  // 船の航路：海風にゆられる3拍子。フルートの旋律、弦の長い音、ハープの「ズン・チャッ・チャッ」
+  sea: { bpm: 120, bar: 6, lead: 'flute', lead2: 'strings', bass: 'bassTri', comp: 'pluck',
+    mel: 'a4 - - d5 - f#5 | a5 - - - g5 f#5 | g5 - - b4 - d5 | e5 - - - - . | d5 - - f#5 - b5 | b5 - - a5 - g5 | e5 - - c#5 - e5 | d5 - - - - . | a5 - - f#5 - a5 | b5 - - g5 - e5 | c#6 - - a5 - e5 | c#6 - - a5 - f#5 | g5 - - b5 - d6 | a5 - - f#5 - d5 | e5 - - g5 - c#6 | d6 - - - - .',
+    mel2: 'f#4 - - - - - | a4 - - - - - | b4 - - - - - | c#5 - - - - - | b4 - - - - - | d5 - - - - - | c#5 - - - - - | a4 - - - - - | f#4 - - - - - | g4 - - - - - | a4 - - - - - | a4 - - - - - | b4 - - - - - | a4 - - - - - | g4 - - - - - | f#4 - - - - .',
+    chords: 'D D G A Bm G A7 D D Em A F#m G D A7 D', bassPat: 'R.....', compPat: '..x.x.',
+    drums: { k: 'x.....', h: '..x.x.' } },
 };
 
 // ジングル（1回だけ鳴る短い曲）。鳴っているあいだ BGM を小さくする
@@ -209,7 +228,7 @@ export function createAudio(store) {
       if (!man) return;
       // 小さい音（効果音・ジングル）から先に、曲は鳴らしたい順に、1つずつ読んでおく
       const order = [...Object.keys(man.sfx || {}).map(n => ['sfx', n]), ...Object.keys(man.jingle || {}).map(n => ['jingle', n]),
-        ...[want, 'title', 'spring', 'roulette', 'summer', 'autumn', 'winter', 'imp', 'storm', 'kessan', 'final'].filter(n => n && man.bgm?.[n]).map(n => ['bgm', n])];
+        ...[want, 'title', 'spring', 'express', 'roulette', 'summer', 'autumn', 'winter', 'liner', 'sea', 'imp', 'storm', 'kessan', 'final'].filter(n => n && man.bgm?.[n]).map(n => ['bgm', n])];
       for (const [kind, name] of order) { loadFile(kind, name); await loading[kind + '/' + name]; }
     });
   }
@@ -396,9 +415,11 @@ export function createAudio(store) {
     sfx(name) {
       if (!ready() || conf.sfx <= 0) return;
       try {
-        const b = loadFile('sfx', name);
+        // alt がある音（サイコロ）は、いくつかの鳴り方からくじで選ぶ
+        const alt = man?.sfx?.[name]?.alt, k = alt?.length ? Math.floor(Math.random() * (alt.length + 1)) : 0, file = k ? alt[k - 1] : name;
+        const b = loadFile('sfx', file);
         if (b) {   // 音のファイル。同じ音のくり返しが単調にならないよう、少しだけ高さを変える
-          const src = ctx.createBufferSource(), r = man.sfx[name].rate;
+          const src = ctx.createBufferSource(), r = man.sfx[file].rate;
           src.buffer = b; if (r) src.playbackRate.value = r[0] + Math.random() * (r[1] - r[0]);
           src.connect(sfxBus); src.start(ctx.currentTime + .005);
         } else SFX[name]?.(sfxBus, ctx.currentTime + .005);

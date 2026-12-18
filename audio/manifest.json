@@ -49,6 +49,21 @@
    "file": "audio/bgm/final.m4a",
    "sec": 22.857,
    "loop": true
+  },
+  "express": {
+   "file": "audio/bgm/express.m4a",
+   "sec": 12.632,
+   "loop": true
+  },
+  "liner": {
+   "file": "audio/bgm/liner.m4a",
+   "sec": 11.707,
+   "loop": true
+  },
+  "sea": {
+   "file": "audio/bgm/sea.m4a",
+   "sec": 24,
+   "loop": true
   }
  },
  "jingle": {
@@ -124,15 +139,22 @@
   },
   "dice": {
    "file": "audio/sfx/dice.m4a",
-   "sec": 0.229,
+   "sec": 0.108,
    "rate": [
-    0.9,
-    1.15
+    0.94,
+    1.08
+   ],
+   "alt": [
+    "dice2",
+    "dice3",
+    "dice4",
+    "dice5",
+    "dice6"
    ]
   },
   "diceStop": {
    "file": "audio/sfx/diceStop.m4a",
-   "sec": 1.614
+   "sec": 2.016
   },
   "step": {
    "file": "audio/sfx/step.m4a",
@@ -169,6 +191,46 @@
   "start": {
    "file": "audio/sfx/start.m4a",
    "sec": 2.096
+  },
+  "dice2": {
+   "file": "audio/sfx/dice2.m4a",
+   "sec": 0.109,
+   "rate": [
+    0.94,
+    1.08
+   ]
+  },
+  "dice3": {
+   "file": "audio/sfx/dice3.m4a",
+   "sec": 0.136,
+   "rate": [
+    0.94,
+    1.08
+   ]
+  },
+  "dice4": {
+   "file": "audio/sfx/dice4.m4a",
+   "sec": 0.113,
+   "rate": [
+    0.94,
+    1.08
+   ]
+  },
+  "dice5": {
+   "file": "audio/sfx/dice5.m4a",
+   "sec": 0.14,
+   "rate": [
+    0.94,
+    1.08
+   ]
+  },
+  "dice6": {
+   "file": "audio/sfx/dice6.m4a",
+   "sec": 0.124,
+   "rate": [
+    0.94,
+    1.08
+   ]
   }
  }
 }

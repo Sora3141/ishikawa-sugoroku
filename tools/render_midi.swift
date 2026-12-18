@@ -7,7 +7,7 @@
 //   tracks  ... 楽器。MIDI のトラックと同じ順。{kind, path|program, gain(dB), pan}
 //                kind = exs（GarageBand/Logic の .exs）| dls（Apple の GM 音源の音色）| dlsdrum（GM のドラム）
 //                     | hits（楽器を持たず、下の hits の単発の音で鳴らす。ドラムなど。MIDI には空きトラックを残す）
-//   hits    ... 単発の音を並べる。{t（秒）, file（AIFF/WAV）, gain（dB）, pan, len, fade}
+//   hits    ... 単発の音を並べる。{t（秒）, file（AIFF/WAV）, gain（dB）, pan, len, fade, from, rate, mono}
 //   seconds ... 曲の長さ（秒）。loop=true なら、この長さでぴったり輪になる
 //   tail    ... 曲が終わったあとの余韻（秒）。loop=true なら先頭に折りたたんで重ねる
 //   loop    ... true で輪にする
@@ -34,6 +34,9 @@ struct Hit: Decodable {
     var pan: Float?
     var len: Double?   // 先頭からこの秒数のあと、手で押さえたように小さくして消す（長い余韻を切りたいとき）
     var fade: Double?  // len のあと、-60dB まで小さくする秒数（既定 max(0.08, len×1.5)）
+    var from: Double?  // 素材の何秒目から使うか（長い素材から1打だけ切り出すとき。既定 0）
+    var rate: Double?  // 再生の速さ（1.1 で少し高く短く。既定 1）
+    var mono: Bool?    // 左右を混ぜてから pan で置く（素材の録音の左右のかたよりを消す）
 }
 struct Job: Decodable {
     var hits: [Hit]?
@@ -126,15 +129,20 @@ func load(_ path: String) -> ([Float], [Float])? {
     cache[path] = (l, r); return (l, r)
 }
 // len のあとは指数で小さくする（fade 秒で -60dB）。8ミリ秒でぷつっと切ると、途中で途切れたように聞こえる
+// 長さはすべて書き出し側のサンプル数（rate をかけたあと）。count = from から素材の終わりまで
 func hitShape(_ h: Hit, _ count: Int) -> (cut: Int, hold: Int, fade: Int) {
     guard let len = h.len else { return (count, count, 0) }
     let hold = min(count, Int(len * sr)), fade = Int((h.fade ?? max(0.08, len * 1.5)) * sr)
     return (min(count, hold + fade), hold, max(1, fade))
 }
+func hitSpan(_ h: Hit, _ n: Int) -> (start: Int, rate: Double, count: Int) {
+    let start = min(n, max(0, Int((h.from ?? 0) * sr))), rate = max(0.25, h.rate ?? 1)
+    return (start, rate, max(0, Int(Double(n - start - 1) / rate)))
+}
 var hitEnd = 0.0
 for h in job.hits ?? [] {
     guard let (hl, _) = load(h.file) else { fail("単発の音を読めない（または 44.1kHz でない）: \(h.file)") }
-    hitEnd = max(hitEnd, h.t + Double(hitShape(h, hl.count).cut) / sr)
+    hitEnd = max(hitEnd, h.t + Double(hitShape(h, hitSpan(h, hl.count).count).cut) / sr)
 }
 
 let tail = job.tail ?? 2.0
@@ -164,11 +172,16 @@ for h in job.hits ?? [] {
     let g = Float(pow(10, Double(h.gain ?? 0) / 20)), th = (Double(max(-1, min(1, h.pan ?? 0))) + 1) * .pi / 4
     let gl = g * Float(cos(th) * 2.0.squareRoot()), gr = g * Float(sin(th) * 2.0.squareRoot())   // 中央で等しく（0dB）
     let at = Int(h.t * sr)
-    let (cut, hold, fade) = hitShape(h, hl.count), tiny = Int(0.004 * sr)
+    let (start, rate, count) = hitSpan(h, hl.count)
+    let (cut, hold, fade) = hitShape(h, count), tiny = Int(0.004 * sr)
     for q in 0..<cut where at + q >= 0 && at + q < total {
         var f: Float = q < hold ? 1 : Float(pow(10, -3 * Double(q - hold) / Double(fade)))   // -60dB まで指数で
-        if q >= cut - tiny && cut < hl.count { f *= Float(cut - q) / Float(tiny) }   // 最後の 4ミリ秒（もう -55dB より小さい）だけ0へ
-        L[at + q] += hl[q] * gl * f; R[at + q] += hr[q] * gr * f
+        if q >= cut - tiny && (cut < count || start > 0) { f *= Float(cut - q) / Float(tiny) }   // 最後の 4ミリ秒（もう -55dB より小さい）だけ0へ
+        let p = Double(start) + Double(q) * rate, i = Int(p), fr = Float(p - Double(i))   // 速さを変えるときは、となりの2つの間をとる
+        var sl = hl[i] + (hl[min(i + 1, hl.count - 1)] - hl[i]) * fr, sr2 = hr[i] + (hr[min(i + 1, hr.count - 1)] - hr[i]) * fr
+        if h.mono == true { sl = (sl + sr2) / 2; sr2 = sl }
+        if q < tiny && start > 0 { f *= Float(q) / Float(tiny) }   // 途中から切り出すときは、入りも 4ミリ秒でなめらかに
+        L[at + q] += sl * gl * f; R[at + q] += sr2 * gr * f
     }
 }
 

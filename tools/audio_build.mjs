@@ -61,6 +61,7 @@ const DEFAULT = {
 };
 const STYLE = {
   winter: { bell: { src: 'musicbox' } },
+  sea: { pluck: { src: 'harp', role: 'comp' } },   // 船：ズン・チャッ・チャッの「チャッ」をハープで
 };
 // 楽器の無理のない音域。上にはみだす旋律は、そのままの形で1オクターブ下げる（高すぎて作り物の声になるのを避ける）
 const RANGE = { trumpets: [52, 86], brass: [40, 82], clarinetS: [50, 91], flute: [59, 96] };
@@ -81,16 +82,38 @@ const KITS = {
     .map(([k, v]) => [k, v.map(f => f === 'Crash' ? `${UB}Indie Disco/SS_Kit04_Crash.aif` : `${UB}Boutique 78/GB_Tasty78_${f}.aif`)])),
 };
 const SONG_DB = { summer: -2, imp: -3, storm: -3, roulette: -1 };   // 曲ごとの大きさのずらし（dB）。今までの合成音の大きさの違いに合わせた
-const SONG_KIT = { title: 'indie', spring: 'b78', summer: 'indie', autumn: 'indie', winter: 'b78', imp: 'funk', storm: 'funk', roulette: 'indie', kessan: 'indie', final: 'indie' };
+const SONG_KIT = { title: 'indie', spring: 'b78', summer: 'indie', autumn: 'indie', winter: 'b78', imp: 'funk', storm: 'funk', roulette: 'indie', kessan: 'indie', final: 'indie',
+  express: 'indie', liner: 'funk', sea: 'b78' };
 const hitsFile = (kitName, k, i) => { const v = KITS[kitName][k]; return v[i % v.length]; };
+
+// サイコロ：Logic の効果音素材「小さな木の棒」（12秒）から、前後に音がかぶらない「カチッ」を1打ずつ切り出して使う
+// [何秒目から, 長さ, 素材の中での大きさ(dB)]。重心はどれも4〜7kHz で、20〜45ミリ秒で消える（ウッドブロックは160ミリ秒鳴って拍子木のように聞こえた）。
+// 大きさは1打ごとにちがうので -10dB にそろえてから db をかける。最後の2つは低めで、止まるとき用
+const STICKS = '/Library/Application Support/Logic/Alchemy Samples/Sound Effects/Foley/Small Wood Sticks.wav';
+const CLACK = [[2.1265, .035, -9.4], [5.1845, .035, -11.2], [6.5154, .022, -10.6], [7.1178, .03, -9.8], [7.4677, .035, -6.1], [8.6528, .02, -7.4], [8.8288, .018, -8.2],
+  [11.4978, .03, -10.8], [9.3706, .03, -11.5], [4.4928, .022, -15.5], [3.4660, .024, -20.6], [5.0258, .018, -22.3]];
+const clack = (t, c, db, rate = 1, pan = 0) => ({ t, k: 'w', file: STICKS, from: CLACK[c][0], len: CLACK[c][1], fade: .04, db: db - 10 - CLACK[c][2], rate, pan, mono: true });
+// 転がる音は「カチャ」1〜3打のかたまりを6通り。めくれるたびにくじで選ぶ（間・強さ・高さ・左右をばらばらに）
+const DICE = [
+  [clack(0, 0, -6, 1, -.2), clack(.016, 5, -13, 1.08, .25)],
+  [clack(.004, 3, -7, .95, .1)],
+  [clack(0, 4, -6, 1.05, -.25), clack(.021, 6, -12, .98, .2), clack(.038, 2, -16, 1.1, 0)],
+  [clack(.008, 7, -7, .92, .3)],
+  [clack(0, 1, -8, 1, 0), clack(.027, 8, -11, 1.12, -.3)],
+  [clack(.012, 9, -8, 1.04, -.1), clack(.024, 3, -14, .9, .15)],
+];
+const diceSfx = Object.fromEntries(DICE.map((hits, k) => [k ? `dice${k + 1}` : 'dice',
+  { db: -8, hits, rate: [.94, 1.08], ...(k ? {} : { alt: DICE.slice(1).map((_, j) => `dice${j + 2}`) }) }]));
 
 // ---------- 効果音の楽譜（音の長さは秒）。楽器の音がしやすいものだけ。雪・風・ひゅっ・ぽん は今までの合成音のまま ----------
 const SFX = {
   ui:       { db: 0, hits: [{ t: 0, k: 'w', db: -11, len: .07 }], rate: [.96, 1.06] },
   tick:     { db: 0, hits: [{ t: 0, k: 'h', i: 1, db: -10, len: .05 }] },   // 2番目のハイハット（1番目は47ミリ秒で、消えきる前に終わる）
   flap:     { db: 0, hits: [{ t: 0, k: 'w', db: -8, len: .05 }, { t: .03, k: 'h', db: -9, len: .05 }] },
-  dice:     { db: -8, hits: [{ t: 0, k: 'w', db: -6, len: .09 }], rate: [.9, 1.15] },
-  diceStop: { db: -4, hits: [{ t: 0, k: 'k', db: -6 }], notes: [{ t: .08, m: 79, d: .15, src: 'marimba', v: 100 }, { t: .14, m: 84, d: .4, src: 'marimba', v: 105 }] },
+  ...diceSfx,
+  // 止まる：「カッ、コト、ト」と3回はねて止まり（はねるたびに間が短く小さく）、そのあと目が決まった「ポロン」
+  diceStop: { db: -4, hits: [clack(0, 1, -3, .8), clack(.07, 10, -9, .9, .05), clack(.115, 11, -15, .95, -.05), clack(.14, 6, -21)],
+    notes: [{ t: .2, m: 79, d: .15, src: 'marimba', v: 58 }, { t: .26, m: 84, d: .4, src: 'marimba', v: 63 }] },   // ポロンは、はねる音より小さく
   step:     { db: -18, hits: [{ t: 0, k: 't', db: -10, len: .12 }, { t: .075, k: 't', db: -13, i: 1, len: .12 }] },
   roll:     { db: -14, hits: [{ t: 0, k: 'w', db: -12, len: .07 }], rate: [.9, 1.12] },
   // 決算・順位の発表。生ドラムの組（Silverlake）の長いシンバルを、1.2秒から1秒かけて自然に小さくする（Indie Disco のは0.7秒で途切れる）
@@ -135,7 +158,7 @@ function fromSfx(name, def) {
   const rnd = mulberry(hash('sfx' + name)), tracks = new Map();
   for (const n of def.notes || []) { if (!tracks.has(n.src)) tracks.set(n.src, { role: 'lead', inst: n.src, src: n.src, notes: [] }); tracks.get(n.src).notes.push({ t: n.t, d: n.d, m: n.m, v: n.v ?? 100 }); }
   const last = Math.max(0, ...(def.notes || []).map(n => n.t + n.d), ...(def.hits || []).map(h => h.t));
-  return { kind: 'sfx', name, bpm: 120, beats: 4, seconds: last, loop: false, tracks: [...tracks.values()], hits: (def.hits || []).map(h => ({ t: h.t, k: h.k, i: h.i || 0, db: h.db, len: h.len, fade: h.fade, file: h.file })), kit: 'indie', rnd, rate: def.rate, db: def.db || 0 };
+  return { kind: 'sfx', name, bpm: 120, beats: 4, seconds: last, loop: false, tracks: [...tracks.values()], hits: (def.hits || []).map(h => ({ t: h.t, k: h.k, i: h.i || 0, db: h.db, len: h.len, fade: h.fade, file: h.file, from: h.from, rate: h.rate, pan: h.pan, mono: h.mono })), kit: 'indie', rnd, rate: def.rate, alt: def.alt, db: def.db || 0 };
 }
 
 // ---------- MIDI ----------
@@ -182,7 +205,7 @@ function jobOf(sc, wav, { only, gains } = {}) {
     tracks.push({ kind: 'hits' });
     if (only == null || only === 'drums') hits = sc.hits.map(h => {
       const db = (h.db ?? ((HIT_DB[h.k] ?? -6) + ((h.k === 'h' && h.step % 2 === 1) ? -3.5 : 0))) + (sc.rnd() - .5) * 2.4;
-      return { t: h.t, file: h.file || hitsFile(sc.kit, h.k, h.i ?? 0), gain: db + (only == null ? gains?.drums ?? 0 : 0), len: h.len, fade: h.fade, pan: h.k === 'h' ? .25 : h.k === 'j' ? -.3 : 0 };
+      return { t: h.t, file: h.file || hitsFile(sc.kit, h.k, h.i ?? 0), gain: db + (only == null ? gains?.drums ?? 0 : 0), len: h.len, fade: h.fade, from: h.from, rate: h.rate, mono: h.mono, pan: h.pan ?? (h.k === 'h' ? .25 : h.k === 'j' ? -.3 : 0) };
     });
   }
   const mid = path.join(TMP, `${sc.kind}-${sc.name}.mid`);
@@ -219,7 +242,7 @@ function build(sc, { stems = false } = {}) {
   execFileSync('afconvert', ['-f', 'm4af', '-d', 'aac', '-b', sc.kind === 'bgm' ? '128000' : '96000', '-q', '127', wav, m4a]);
   fs.writeFileSync(path.join(mdir, `${sc.kind}-${sc.name}.mid`), midiOf(sc));
   console.log(`${sc.kind}/${sc.name}: ${r.seconds.toFixed(2)}秒 平均${(r.rmsDbBefore + r.appliedGainDb).toFixed(1)}dB ピーク${r.peakDbAfter.toFixed(1)}dB ${(fs.statSync(m4a).size / 1024).toFixed(0)}KB`);
-  return { file: `audio/${sc.kind}/${sc.name}.m4a`, sec: Math.round(r.seconds * 1000) / 1000, ...(sc.loop ? { loop: true } : {}), ...(sc.rate ? { rate: sc.rate } : {}) };
+  return { file: `audio/${sc.kind}/${sc.name}.m4a`, sec: Math.round(r.seconds * 1000) / 1000, ...(sc.loop ? { loop: true } : {}), ...(sc.rate ? { rate: sc.rate } : {}), ...(sc.alt ? { alt: sc.alt } : {}) };
 }
 
 // ---------- 実行 ----------
@@ -250,9 +273,10 @@ if (!stems) {
 // 試聴ページ（ブラウザで開いて、押して聴く。MIDI は GarageBand で開ける）
 function auditionPage(m) {
   const NAME = {
-    bgm: { title: 'タイトル', spring: '春', summer: '夏', autumn: '秋', winter: '冬', imp: 'ふぶき小僧が付いているとき', storm: '大ふぶき', roulette: '目的地ルーレット', kessan: '決算', final: '最終結果' },
+    bgm: { title: 'タイトル', spring: '春', summer: '夏', autumn: '秋', winter: '冬', imp: 'ふぶき小僧が付いているとき', storm: '大ふぶき', roulette: '目的地ルーレット', kessan: '決算', final: '最終結果',
+      express: '急行の旅（のと急行・かが特急・白山号）', liner: '流星の旅（金箔ライナー・九谷流星号）', sea: '船の航路' },
     jingle: { opening: '出発式', dest: '目的地が決まった', goal: '目的地に着いた', plus: 'プラス駅', minus: 'マイナス駅', lucky: '当たり・うれしい', miss: 'はずれ', mono: '独占', impAppear: 'ふぶき小僧の登場', storm: '大ふぶきの登場', newyear: '新年', event: '臨時収入', win: '勝利（1位）' },
-    sfx: { ui: 'ボタン', tick: 'カチ（目盛り）', flap: '発車標のめくれ', dice: 'サイコロが転がる', diceStop: 'サイコロが止まる', step: '線路のつなぎ目', roll: 'ルーレットの目盛り', cymbal: 'シンバル', coin: 'お金', lose: 'お金が減る', card: 'カード', buy: '買う', start: 'はじめ' },
+    sfx: { ui: 'ボタン', tick: 'カチ（目盛り）', flap: '発車標のめくれ', dice: 'サイコロが転がる（1）', ...Object.fromEntries([2, 3, 4, 5, 6].map(k => [`dice${k}`, `サイコロが転がる（${k}）`])), diceStop: 'サイコロが止まる', step: '線路のつなぎ目', roll: 'ルーレットの目盛り', cymbal: 'シンバル', coin: 'お金', lose: 'お金が減る', card: 'カード', buy: '買う', start: 'はじめ' },
   };
   const TITLE = { bgm: 'BGM（くり返し）', jingle: 'ジングル（1回だけ）', sfx: '効果音' };
   const sec = k => `<h2>${TITLE[k]}</h2>\n` + Object.entries(m[k] || {}).map(([n, e]) => `<div class="r"><b>${NAME[k][n] || n}</b> <small>${k}/${n} ・ ${e.sec}秒</small><audio controls preload="none" ${e.loop ? 'loop' : ''} src="../${e.file}"></audio> <a href="../audio/midi/${k}-${n}.mid">MIDI</a></div>`).join('\n');
