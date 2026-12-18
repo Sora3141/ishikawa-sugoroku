@@ -1,50 +1,74 @@
 <!doctype html><meta charset="utf-8"><title>音の試聴</title>
-<style>body{font:15px/1.6 system-ui,sans-serif;max-width:760px;margin:24px auto;padding:0 16px}h2{margin:28px 0 6px;border-bottom:1px solid #ccc}.r{display:flex;align-items:center;gap:10px;padding:4px 0}.r b{width:15em}.r small{color:#888;width:11em}audio{height:32px}</style>
-<h1>音の試聴</h1><p>tools/audio_build.mjs が書いたもの。MIDI は GarageBand にドラッグすると開ける。</p>
-<h2>BGM（くり返し）</h2>
-<div class="r"><b>タイトル</b> <small>bgm/title ・ 15秒</small><audio controls preload="none" loop src="../audio/bgm/title.m4a"></audio> <a href="../audio/midi/bgm-title.mid">MIDI</a></div>
-<div class="r"><b>春</b> <small>bgm/spring ・ 18.462秒</small><audio controls preload="none" loop src="../audio/bgm/spring.m4a"></audio> <a href="../audio/midi/bgm-spring.mid">MIDI</a></div>
-<div class="r"><b>夏</b> <small>bgm/summer ・ 13.913秒</small><audio controls preload="none" loop src="../audio/bgm/summer.m4a"></audio> <a href="../audio/midi/bgm-summer.mid">MIDI</a></div>
-<div class="r"><b>秋</b> <small>bgm/autumn ・ 20秒</small><audio controls preload="none" loop src="../audio/bgm/autumn.m4a"></audio> <a href="../audio/midi/bgm-autumn.mid">MIDI</a></div>
-<div class="r"><b>冬</b> <small>bgm/winter ・ 12.857秒</small><audio controls preload="none" loop src="../audio/bgm/winter.m4a"></audio> <a href="../audio/midi/bgm-winter.mid">MIDI</a></div>
-<div class="r"><b>ふぶき小僧が付いているとき</b> <small>bgm/imp ・ 14.545秒</small><audio controls preload="none" loop src="../audio/bgm/imp.m4a"></audio> <a href="../audio/midi/bgm-imp.mid">MIDI</a></div>
-<div class="r"><b>大ふぶき</b> <small>bgm/storm ・ 12.8秒</small><audio controls preload="none" loop src="../audio/bgm/storm.m4a"></audio> <a href="../audio/midi/bgm-storm.mid">MIDI</a></div>
-<div class="r"><b>目的地ルーレット</b> <small>bgm/roulette ・ 5.714秒</small><audio controls preload="none" loop src="../audio/bgm/roulette.m4a"></audio> <a href="../audio/midi/bgm-roulette.mid">MIDI</a></div>
-<div class="r"><b>決算</b> <small>bgm/kessan ・ 17.143秒</small><audio controls preload="none" loop src="../audio/bgm/kessan.m4a"></audio> <a href="../audio/midi/bgm-kessan.mid">MIDI</a></div>
-<div class="r"><b>最終結果</b> <small>bgm/final ・ 22.857秒</small><audio controls preload="none" loop src="../audio/bgm/final.m4a"></audio> <a href="../audio/midi/bgm-final.mid">MIDI</a></div>
-<div class="r"><b>急行の旅（のと急行・かが特急・白山号）</b> <small>bgm/express ・ 12.632秒</small><audio controls preload="none" loop src="../audio/bgm/express.m4a"></audio> <a href="../audio/midi/bgm-express.mid">MIDI</a></div>
-<div class="r"><b>流星の旅（金箔ライナー・九谷流星号）</b> <small>bgm/liner ・ 11.707秒</small><audio controls preload="none" loop src="../audio/bgm/liner.m4a"></audio> <a href="../audio/midi/bgm-liner.mid">MIDI</a></div>
-<div class="r"><b>船の航路</b> <small>bgm/sea ・ 24秒</small><audio controls preload="none" loop src="../audio/bgm/sea.m4a"></audio> <a href="../audio/midi/bgm-sea.mid">MIDI</a></div>
+<style>body{font:15px/1.6 system-ui,sans-serif;max-width:820px;margin:24px auto;padding:0 16px}h2{margin:28px 0 6px;border-bottom:1px solid #ccc}
+.r{display:flex;align-items:center;gap:8px;padding:3px 0}.r b{width:15em}.r small{color:#888;width:15em}i{font-style:normal;font-size:12px;background:#2a7;color:#fff;border-radius:4px;padding:0 5px}
+i.o{background:#aaa}button{font:inherit;padding:2px 10px;border-radius:6px;border:1px solid #bbb;background:#fafafa;cursor:pointer}button.o{color:#777}button.on{background:#ffe08a}
+#bar{position:sticky;top:0;background:#fff;padding:8px 0;border-bottom:1px solid #eee}</style>
+<h1>音の試聴</h1><p>tools/sound/build.py が書いたもの。「新」が作り直した音、「前の音」が作り直す前の音。BGM は前奏を1回鳴らしたあと、ゲームと同じように輪になる。「つなぎ目」は輪の終わりの6秒前から鳴らす（つなぎ目がなめらかか聴く用）。</p>
+<div id="bar"><button id="stop">■ 止める</button> 音量 <input id="vol" type="range" min="0" max="1" step=".05" value=".7"> <span id="now"></span></div>
+<h2>BGM（前奏は1回、そのあと輪になる）</h2>
+<div class="r"><i>新</i><b>タイトル</b><small>bgm/title・63.529秒・前奏 7.0588秒</small><button data-f="../audio/bgm/title.m4a" data-l="7.0588" data-loop="1">▶</button><button data-f="../audio/bgm/title.m4a" data-l="7.0588" data-loop="1" data-seam="1" title="輪のつなぎ目の6秒前から">つなぎ目</button><button class="o" data-f="sound/old/bgm-title.m4a" data-l="0" data-loop="1">前の音</button></div>
+<div class="r"><i>新</i><b>春</b><small>bgm/spring・94.286秒・前奏 8.5714秒</small><button data-f="../audio/bgm/spring.m4a" data-l="8.5714" data-loop="1">▶</button><button data-f="../audio/bgm/spring.m4a" data-l="8.5714" data-loop="1" data-seam="1" title="輪のつなぎ目の6秒前から">つなぎ目</button><button class="o" data-f="sound/old/bgm-spring.m4a" data-l="0" data-loop="1">前の音</button></div>
+<div class="r"><i>新</i><b>夏</b><small>bgm/summer・90.435秒・前奏 6.9565秒</small><button data-f="../audio/bgm/summer.m4a" data-l="6.9565" data-loop="1">▶</button><button data-f="../audio/bgm/summer.m4a" data-l="6.9565" data-loop="1" data-seam="1" title="輪のつなぎ目の6秒前から">つなぎ目</button><button class="o" data-f="sound/old/bgm-summer.m4a" data-l="0" data-loop="1">前の音</button></div>
+<div class="r"><i>新</i><b>秋</b><small>bgm/autumn・109.565秒・前奏 5.2174秒</small><button data-f="../audio/bgm/autumn.m4a" data-l="5.2174" data-loop="1">▶</button><button data-f="../audio/bgm/autumn.m4a" data-l="5.2174" data-loop="1" data-seam="1" title="輪のつなぎ目の6秒前から">つなぎ目</button><button class="o" data-f="sound/old/bgm-autumn.m4a" data-l="0" data-loop="1">前の音</button></div>
+<div class="r"><i>新</i><b>冬</b><small>bgm/winter・93.103秒・前奏 6.2069秒</small><button data-f="../audio/bgm/winter.m4a" data-l="6.2069" data-loop="1">▶</button><button data-f="../audio/bgm/winter.m4a" data-l="6.2069" data-loop="1" data-seam="1" title="輪のつなぎ目の6秒前から">つなぎ目</button><button class="o" data-f="sound/old/bgm-winter.m4a" data-l="0" data-loop="1">前の音</button></div>
+<div class="r"><i>新</i><b>ふぶき小僧が付いているとき</b><small>bgm/imp・83.81秒・前奏 7.619秒</small><button data-f="../audio/bgm/imp.m4a" data-l="7.619" data-loop="1">▶</button><button data-f="../audio/bgm/imp.m4a" data-l="7.619" data-loop="1" data-seam="1" title="輪のつなぎ目の6秒前から">つなぎ目</button><button class="o" data-f="sound/old/bgm-imp.m4a" data-l="0" data-loop="1">前の音</button></div>
+<div class="r"><i>新</i><b>大ふぶき</b><small>bgm/storm・82.105秒・前奏 6.3158秒</small><button data-f="../audio/bgm/storm.m4a" data-l="6.3158" data-loop="1">▶</button><button data-f="../audio/bgm/storm.m4a" data-l="6.3158" data-loop="1" data-seam="1" title="輪のつなぎ目の6秒前から">つなぎ目</button><button class="o" data-f="sound/old/bgm-storm.m4a" data-l="0" data-loop="1">前の音</button></div>
+<div class="r"><i>新</i><b>目的地ルーレット</b><small>bgm/roulette・41.429秒・前奏 1.4286秒</small><button data-f="../audio/bgm/roulette.m4a" data-l="1.4286" data-loop="1">▶</button><button data-f="../audio/bgm/roulette.m4a" data-l="1.4286" data-loop="1" data-seam="1" title="輪のつなぎ目の6秒前から">つなぎ目</button><button class="o" data-f="sound/old/bgm-roulette.m4a" data-l="0" data-loop="1">前の音</button></div>
+<div class="r"><i>新</i><b>決算</b><small>bgm/kessan・98.571秒・前奏 4.2857秒</small><button data-f="../audio/bgm/kessan.m4a" data-l="4.2857" data-loop="1">▶</button><button data-f="../audio/bgm/kessan.m4a" data-l="4.2857" data-loop="1" data-seam="1" title="輪のつなぎ目の6秒前から">つなぎ目</button><button class="o" data-f="sound/old/bgm-kessan.m4a" data-l="0" data-loop="1">前の音</button></div>
+<div class="r"><i>新</i><b>最終結果</b><small>bgm/final・114.0秒・前奏 6.0秒</small><button data-f="../audio/bgm/final.m4a" data-l="6.0" data-loop="1">▶</button><button data-f="../audio/bgm/final.m4a" data-l="6.0" data-loop="1" data-seam="1" title="輪のつなぎ目の6秒前から">つなぎ目</button><button class="o" data-f="sound/old/bgm-final.m4a" data-l="0" data-loop="1">前の音</button></div>
+<div class="r"><i>新</i><b>急行の旅（のと急行・かが特急・白山号）</b><small>bgm/express・82.105秒・前奏 6.3158秒</small><button data-f="../audio/bgm/express.m4a" data-l="6.3158" data-loop="1">▶</button><button data-f="../audio/bgm/express.m4a" data-l="6.3158" data-loop="1" data-seam="1" title="輪のつなぎ目の6秒前から">つなぎ目</button><button class="o" data-f="sound/old/bgm-express.m4a" data-l="0" data-loop="1">前の音</button></div>
+<div class="r"><i>新</i><b>流星の旅（金箔ライナー・九谷流星号）</b><small>bgm/liner・74.286秒・前奏 5.7143秒</small><button data-f="../audio/bgm/liner.m4a" data-l="5.7143" data-loop="1">▶</button><button data-f="../audio/bgm/liner.m4a" data-l="5.7143" data-loop="1" data-seam="1" title="輪のつなぎ目の6秒前から">つなぎ目</button><button class="o" data-f="sound/old/bgm-liner.m4a" data-l="0" data-loop="1">前の音</button></div>
+<div class="r"><i>新</i><b>船の航路</b><small>bgm/sea・70.345秒・前奏 4.1379秒</small><button data-f="../audio/bgm/sea.m4a" data-l="4.1379" data-loop="1">▶</button><button data-f="../audio/bgm/sea.m4a" data-l="4.1379" data-loop="1" data-seam="1" title="輪のつなぎ目の6秒前から">つなぎ目</button><button class="o" data-f="sound/old/bgm-sea.m4a" data-l="0" data-loop="1">前の音</button></div>
 <h2>ジングル（1回だけ）</h2>
-<div class="r"><b>出発式</b> <small>jingle/opening ・ 5.029秒</small><audio controls preload="none"  src="../audio/jingle/opening.m4a"></audio> <a href="../audio/midi/jingle-opening.mid">MIDI</a></div>
-<div class="r"><b>目的地が決まった</b> <small>jingle/dest ・ 3.138秒</small><audio controls preload="none"  src="../audio/jingle/dest.m4a"></audio> <a href="../audio/midi/jingle-dest.mid">MIDI</a></div>
-<div class="r"><b>目的地に着いた</b> <small>jingle/goal ・ 5.638秒</small><audio controls preload="none"  src="../audio/jingle/goal.m4a"></audio> <a href="../audio/midi/jingle-goal.mid">MIDI</a></div>
-<div class="r"><b>プラス駅</b> <small>jingle/plus ・ 2.492秒</small><audio controls preload="none"  src="../audio/jingle/plus.m4a"></audio> <a href="../audio/midi/jingle-plus.mid">MIDI</a></div>
-<div class="r"><b>マイナス駅</b> <small>jingle/minus ・ 3.323秒</small><audio controls preload="none"  src="../audio/jingle/minus.m4a"></audio> <a href="../audio/midi/jingle-minus.mid">MIDI</a></div>
-<div class="r"><b>当たり・うれしい</b> <small>jingle/lucky ・ 2.933秒</small><audio controls preload="none"  src="../audio/jingle/lucky.m4a"></audio> <a href="../audio/midi/jingle-lucky.mid">MIDI</a></div>
-<div class="r"><b>はずれ</b> <small>jingle/miss ・ 2.554秒</small><audio controls preload="none"  src="../audio/jingle/miss.m4a"></audio> <a href="../audio/midi/jingle-miss.mid">MIDI</a></div>
-<div class="r"><b>独占</b> <small>jingle/mono ・ 2.975秒</small><audio controls preload="none"  src="../audio/jingle/mono.m4a"></audio> <a href="../audio/midi/jingle-mono.mid">MIDI</a></div>
-<div class="r"><b>ふぶき小僧の登場</b> <small>jingle/impAppear ・ 3.426秒</small><audio controls preload="none"  src="../audio/jingle/impAppear.m4a"></audio> <a href="../audio/midi/jingle-impAppear.mid">MIDI</a></div>
-<div class="r"><b>大ふぶきの登場</b> <small>jingle/storm ・ 3.964秒</small><audio controls preload="none"  src="../audio/jingle/storm.m4a"></audio> <a href="../audio/midi/jingle-storm.mid">MIDI</a></div>
-<div class="r"><b>新年</b> <small>jingle/newyear ・ 4秒</small><audio controls preload="none"  src="../audio/jingle/newyear.m4a"></audio> <a href="../audio/midi/jingle-newyear.mid">MIDI</a></div>
-<div class="r"><b>臨時収入</b> <small>jingle/event ・ 2.324秒</small><audio controls preload="none"  src="../audio/jingle/event.m4a"></audio> <a href="../audio/midi/jingle-event.mid">MIDI</a></div>
-<div class="r"><b>勝利（1位）</b> <small>jingle/win ・ 8.873秒</small><audio controls preload="none"  src="../audio/jingle/win.m4a"></audio> <a href="../audio/midi/jingle-win.mid">MIDI</a></div>
+<div class="r"><i>新</i><b>出発式</b><small>jingle/opening・6.16秒</small><button data-f="../audio/jingle/opening.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/jingle-opening.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>目的地が決まった</b><small>jingle/dest・6.066秒</small><button data-f="../audio/jingle/dest.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/jingle-dest.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>目的地に着いた</b><small>jingle/goal・6.707秒</small><button data-f="../audio/jingle/goal.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/jingle-goal.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>プラス駅</b><small>jingle/plus・3.725秒</small><button data-f="../audio/jingle/plus.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/jingle-plus.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>マイナス駅</b><small>jingle/minus・3.72秒</small><button data-f="../audio/jingle/minus.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/jingle-minus.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>当たり・うれしい</b><small>jingle/lucky・3.832秒</small><button data-f="../audio/jingle/lucky.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/jingle-lucky.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>はずれ</b><small>jingle/miss・3.103秒</small><button data-f="../audio/jingle/miss.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/jingle-miss.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>独占</b><small>jingle/mono・4.317秒</small><button data-f="../audio/jingle/mono.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/jingle-mono.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>ふぶき小僧の登場</b><small>jingle/impAppear・4.531秒</small><button data-f="../audio/jingle/impAppear.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/jingle-impAppear.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>大ふぶきの登場</b><small>jingle/storm・5.238秒</small><button data-f="../audio/jingle/storm.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/jingle-storm.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>新年</b><small>jingle/newyear・5.29秒</small><button data-f="../audio/jingle/newyear.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/jingle-newyear.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>臨時収入</b><small>jingle/event・2.934秒</small><button data-f="../audio/jingle/event.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/jingle-event.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>勝利（1位）</b><small>jingle/win・10.184秒</small><button data-f="../audio/jingle/win.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/jingle-win.m4a" data-l="0" data-loop="0">前の音</button></div>
 <h2>効果音</h2>
-<div class="r"><b>ボタン</b> <small>sfx/ui ・ 0.196秒</small><audio controls preload="none"  src="../audio/sfx/ui.m4a"></audio> <a href="../audio/midi/sfx-ui.mid">MIDI</a></div>
-<div class="r"><b>カチ（目盛り）</b> <small>sfx/tick ・ 0.122秒</small><audio controls preload="none"  src="../audio/sfx/tick.m4a"></audio> <a href="../audio/midi/sfx-tick.mid">MIDI</a></div>
-<div class="r"><b>発車標のめくれ</b> <small>sfx/flap ・ 0.16秒</small><audio controls preload="none"  src="../audio/sfx/flap.m4a"></audio> <a href="../audio/midi/sfx-flap.mid">MIDI</a></div>
-<div class="r"><b>サイコロが転がる（1）</b> <small>sfx/dice ・ 0.108秒</small><audio controls preload="none"  src="../audio/sfx/dice.m4a"></audio> <a href="../audio/midi/sfx-dice.mid">MIDI</a></div>
-<div class="r"><b>サイコロが止まる</b> <small>sfx/diceStop ・ 2.016秒</small><audio controls preload="none"  src="../audio/sfx/diceStop.m4a"></audio> <a href="../audio/midi/sfx-diceStop.mid">MIDI</a></div>
-<div class="r"><b>線路のつなぎ目</b> <small>sfx/step ・ 0.342秒</small><audio controls preload="none"  src="../audio/sfx/step.m4a"></audio> <a href="../audio/midi/sfx-step.mid">MIDI</a></div>
-<div class="r"><b>ルーレットの目盛り</b> <small>sfx/roll ・ 0.196秒</small><audio controls preload="none"  src="../audio/sfx/roll.m4a"></audio> <a href="../audio/midi/sfx-roll.mid">MIDI</a></div>
-<div class="r"><b>シンバル</b> <small>sfx/cymbal ・ 1.767秒</small><audio controls preload="none"  src="../audio/sfx/cymbal.m4a"></audio> <a href="../audio/midi/sfx-cymbal.mid">MIDI</a></div>
-<div class="r"><b>お金</b> <small>sfx/coin ・ 2.09秒</small><audio controls preload="none"  src="../audio/sfx/coin.m4a"></audio> <a href="../audio/midi/sfx-coin.mid">MIDI</a></div>
-<div class="r"><b>お金が減る</b> <small>sfx/lose ・ 2.672秒</small><audio controls preload="none"  src="../audio/sfx/lose.m4a"></audio> <a href="../audio/midi/sfx-lose.mid">MIDI</a></div>
-<div class="r"><b>カード</b> <small>sfx/card ・ 2.311秒</small><audio controls preload="none"  src="../audio/sfx/card.m4a"></audio> <a href="../audio/midi/sfx-card.mid">MIDI</a></div>
-<div class="r"><b>買う</b> <small>sfx/buy ・ 1.468秒</small><audio controls preload="none"  src="../audio/sfx/buy.m4a"></audio> <a href="../audio/midi/sfx-buy.mid">MIDI</a></div>
-<div class="r"><b>はじめ</b> <small>sfx/start ・ 2.096秒</small><audio controls preload="none"  src="../audio/sfx/start.m4a"></audio> <a href="../audio/midi/sfx-start.mid">MIDI</a></div>
-<div class="r"><b>サイコロが転がる（2）</b> <small>sfx/dice2 ・ 0.109秒</small><audio controls preload="none"  src="../audio/sfx/dice2.m4a"></audio> <a href="../audio/midi/sfx-dice2.mid">MIDI</a></div>
-<div class="r"><b>サイコロが転がる（3）</b> <small>sfx/dice3 ・ 0.136秒</small><audio controls preload="none"  src="../audio/sfx/dice3.m4a"></audio> <a href="../audio/midi/sfx-dice3.mid">MIDI</a></div>
-<div class="r"><b>サイコロが転がる（4）</b> <small>sfx/dice4 ・ 0.113秒</small><audio controls preload="none"  src="../audio/sfx/dice4.m4a"></audio> <a href="../audio/midi/sfx-dice4.mid">MIDI</a></div>
-<div class="r"><b>サイコロが転がる（5）</b> <small>sfx/dice5 ・ 0.14秒</small><audio controls preload="none"  src="../audio/sfx/dice5.m4a"></audio> <a href="../audio/midi/sfx-dice5.mid">MIDI</a></div>
-<div class="r"><b>サイコロが転がる（6）</b> <small>sfx/dice6 ・ 0.124秒</small><audio controls preload="none"  src="../audio/sfx/dice6.m4a"></audio> <a href="../audio/midi/sfx-dice6.mid">MIDI</a></div>
+<div class="r"><i>新</i><b>ボタン</b><small>sfx/ui・0.32秒</small><button data-f="../audio/sfx/ui.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/sfx-ui.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>カチ（目盛り）</b><small>sfx/tick・0.09秒</small><button data-f="../audio/sfx/tick.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/sfx-tick.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>発車標のめくれ</b><small>sfx/flap・0.16秒</small><button data-f="../audio/sfx/flap.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/sfx-flap.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>サイコロが転がる（1）</b><small>sfx/dice・0.22秒</small><button data-f="../audio/sfx/dice.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/sfx-dice.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>サイコロが止まる</b><small>sfx/diceStop・2.0秒</small><button data-f="../audio/sfx/diceStop.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/sfx-diceStop.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>線路のつなぎ目</b><small>sfx/step・0.332秒</small><button data-f="../audio/sfx/step.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/sfx-step.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>ルーレットの目盛り</b><small>sfx/roll・0.25秒</small><button data-f="../audio/sfx/roll.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/sfx-roll.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>シンバル</b><small>sfx/cymbal・2.74秒</small><button data-f="../audio/sfx/cymbal.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/sfx-cymbal.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>お金</b><small>sfx/coin・1.8秒</small><button data-f="../audio/sfx/coin.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/sfx-coin.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>お金が減る</b><small>sfx/lose・1.7秒</small><button data-f="../audio/sfx/lose.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/sfx-lose.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>カード</b><small>sfx/card・1.5秒</small><button data-f="../audio/sfx/card.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/sfx-card.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>買う</b><small>sfx/buy・1.566秒</small><button data-f="../audio/sfx/buy.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/sfx-buy.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>はじめ</b><small>sfx/start・1.999秒</small><button data-f="../audio/sfx/start.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/sfx-start.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>サイコロが転がる（2）</b><small>sfx/dice2・0.22秒</small><button data-f="../audio/sfx/dice2.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/sfx-dice2.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>サイコロが転がる（3）</b><small>sfx/dice3・0.22秒</small><button data-f="../audio/sfx/dice3.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/sfx-dice3.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>サイコロが転がる（4）</b><small>sfx/dice4・0.22秒</small><button data-f="../audio/sfx/dice4.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/sfx-dice4.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>サイコロが転がる（5）</b><small>sfx/dice5・0.22秒</small><button data-f="../audio/sfx/dice5.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/sfx-dice5.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>サイコロが転がる（6）</b><small>sfx/dice6・0.22秒</small><button data-f="../audio/sfx/dice6.m4a" data-l="0" data-loop="0">▶</button><button class="o" data-f="sound/old/sfx-dice6.m4a" data-l="0" data-loop="0">前の音</button></div>
+<div class="r"><i>新</i><b>雪</b><small>sfx/snow・1.682秒</small><button data-f="../audio/sfx/snow.m4a" data-l="0" data-loop="0">▶</button></div>
+<div class="r"><i>新</i><b>風</b><small>sfx/wind・2.2秒</small><button data-f="../audio/sfx/wind.m4a" data-l="0" data-loop="0">▶</button></div>
+<div class="r"><i>新</i><b>ひゅっ</b><small>sfx/whoosh・0.55秒</small><button data-f="../audio/sfx/whoosh.m4a" data-l="0" data-loop="0">▶</button></div>
+<div class="r"><i>新</i><b>ぽん</b><small>sfx/pop・0.252秒</small><button data-f="../audio/sfx/pop.m4a" data-l="0" data-loop="0">▶</button></div>
+<script>
+let ctx, src, gain; const bufs = {};
+async function load(f) { if (!bufs[f]) bufs[f] = fetch(f).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)); return bufs[f]; }
+function stop() { try { src && src.stop(); } catch (e) {} src = null; document.querySelectorAll('button.on').forEach(b => b.classList.remove('on')); now.textContent = ''; }
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest('button[data-f]'); if (!b) return;
+  ctx = ctx || new AudioContext(); gain = gain || ctx.createGain(); gain.connect(ctx.destination); gain.gain.value = +vol.value;
+  stop(); b.classList.add('on'); const buf = await load(b.dataset.f);
+  src = ctx.createBufferSource(); src.buffer = buf; src.connect(gain);
+  if (b.dataset.loop === '1') { src.loop = true; src.loopStart = +b.dataset.l; src.loopEnd = buf.duration; }
+  const at = b.dataset.seam ? Math.max(0, buf.duration - 6) : 0; src.start(0, at);
+  now.textContent = b.closest('.r').querySelector('b').textContent + '（' + buf.duration.toFixed(2) + '秒）';
+  src.onended = () => b.classList.remove('on');
+});
+document.getElementById('stop').onclick = stop; vol.oninput = () => gain && (gain.gain.value = +vol.value);
+</script>

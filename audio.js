@@ -1,8 +1,7 @@
 // いしかわ鉄道すごろく：音（BGM・ジングル・効果音）
-// 曲はすべてこのゲームのオリジナル。楽譜（下の SONGS・JINGLES）は2通りに使う：
-//   ① tools/audio_build.mjs が MIDI にして、GarageBand の楽器の音で audio/ の音のファイルに書き出す（ふだんはこちらを鳴らす）
-//   ② 音のファイルが無い・読めないときは、Web Audio の合成音でその場で鳴らす（今までどおり）
-// 楽譜を直したら tools/audio_build.mjs を動かして、音のファイルも作り直すこと。
+// 曲はすべてこのゲームのオリジナル。ふだんは tools/sound/ で作った音のファイル（audio/、一覧は audio/manifest.json）を鳴らす。
+// 下の SONGS・JINGLES・SFX は、音のファイルが無い・読めないときに Web Audio の合成音で鳴らすための、前の版の楽譜。
+// 曲を直すときは tools/sound/songs/ の楽譜を直して python3 tools/sound/build.py で書き出す（README の「音」）。
 //
 // 楽譜の書き方（1文字の区切りが8分音符1つ）
 //   e5 = ミ（5オクターブ目）、f#5・bb4 のように #・b も書ける。 - = 前の音をのばす  . = 休み  | = 小節線（読み飛ばす）
@@ -332,9 +331,9 @@ export function createAudio(store) {
     if (e) {
       const b = loadFile('bgm', name);
       if (!b && bufs['bgm/' + name] !== 'fail') return;   // 読み込み中。読み終わったら鳴らす
-      if (b) {   // 音のファイルを輪にして鳴らす（長さはぴったり1周ぶん）
+      if (b) {   // 音のファイルを輪にして鳴らす（前奏は1回だけ。loopStart から終わりまでがぴったり1周ぶん）
         g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(1, t + .4); g.connect(bgmBus);
-        const src = ctx.createBufferSource(); src.buffer = b; src.loop = true; src.loopStart = 0; src.loopEnd = b.duration; src.connect(g); src.start(t);
+        const src = ctx.createBufferSource(); src.buffer = b; src.loop = true; src.loopStart = Math.min(e.loopStart || 0, b.duration - .1); src.loopEnd = b.duration; src.connect(g); src.start(t);
         cur = { name, g, src, file: true };
         return;
       }
@@ -403,7 +402,8 @@ export function createAudio(store) {
     jingle(name) {
       if (!ready() || conf.bgm <= 0 || !JINGLES[name]) return 0;
       const b = loadFile('jingle', name), t = ctx.currentTime + .03;   // ファイルがまだ読めていなければ合成音で
-      const s = b ? null : song(JINGLES, name), len = b ? b.duration : s.len * s.dt;
+      // len：BGM を下げておく長さ。ファイルは曲の終わりまで（そのあとの残響のあいだに BGM を戻しはじめる）
+      const s = b ? null : song(JINGLES, name), len = b ? Math.min(b.duration, man.jingle[name].duck || b.duration) : s.len * s.dt;
       // 前のジングルが残っていたら、すぐ消して重ねない
       if (jGain && t < jEnd) { const old = jGain; old.gain.setTargetAtTime(.0001, t, .04); setTimeout(() => old.disconnect(), 400); }
       jGain = ctx.createGain(); jGain.gain.value = s ? s.vol : 1; jGain.connect(jglBus); jEnd = t + len + .3;

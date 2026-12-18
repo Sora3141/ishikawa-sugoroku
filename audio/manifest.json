@@ -2,128 +2,154 @@
  "bgm": {
   "title": {
    "file": "audio/bgm/title.m4a",
-   "sec": 15,
-   "loop": true
+   "sec": 63.529,
+   "loop": true,
+   "loopStart": 7.0588
   },
   "spring": {
    "file": "audio/bgm/spring.m4a",
-   "sec": 18.462,
-   "loop": true
+   "sec": 94.286,
+   "loop": true,
+   "loopStart": 8.5714
   },
   "summer": {
    "file": "audio/bgm/summer.m4a",
-   "sec": 13.913,
-   "loop": true
+   "sec": 90.435,
+   "loop": true,
+   "loopStart": 6.9565
   },
   "autumn": {
    "file": "audio/bgm/autumn.m4a",
-   "sec": 20,
-   "loop": true
+   "sec": 109.565,
+   "loop": true,
+   "loopStart": 5.2174
   },
   "winter": {
    "file": "audio/bgm/winter.m4a",
-   "sec": 12.857,
-   "loop": true
+   "sec": 93.103,
+   "loop": true,
+   "loopStart": 6.2069
   },
   "imp": {
    "file": "audio/bgm/imp.m4a",
-   "sec": 14.545,
-   "loop": true
+   "sec": 83.81,
+   "loop": true,
+   "loopStart": 7.619
   },
   "storm": {
    "file": "audio/bgm/storm.m4a",
-   "sec": 12.8,
-   "loop": true
+   "sec": 82.105,
+   "loop": true,
+   "loopStart": 6.3158
   },
   "roulette": {
    "file": "audio/bgm/roulette.m4a",
-   "sec": 5.714,
-   "loop": true
+   "sec": 41.429,
+   "loop": true,
+   "loopStart": 1.4286
   },
   "kessan": {
    "file": "audio/bgm/kessan.m4a",
-   "sec": 17.143,
-   "loop": true
+   "sec": 98.571,
+   "loop": true,
+   "loopStart": 4.2857
   },
   "final": {
    "file": "audio/bgm/final.m4a",
-   "sec": 22.857,
-   "loop": true
+   "sec": 114.0,
+   "loop": true,
+   "loopStart": 6.0
   },
   "express": {
    "file": "audio/bgm/express.m4a",
-   "sec": 12.632,
-   "loop": true
+   "sec": 82.105,
+   "loop": true,
+   "loopStart": 6.3158
   },
   "liner": {
    "file": "audio/bgm/liner.m4a",
-   "sec": 11.707,
-   "loop": true
+   "sec": 74.286,
+   "loop": true,
+   "loopStart": 5.7143
   },
   "sea": {
    "file": "audio/bgm/sea.m4a",
-   "sec": 24,
-   "loop": true
+   "sec": 70.345,
+   "loop": true,
+   "loopStart": 4.1379
   }
  },
  "jingle": {
   "opening": {
    "file": "audio/jingle/opening.m4a",
-   "sec": 5.029
+   "sec": 6.16,
+   "duck": 5.239
   },
   "dest": {
    "file": "audio/jingle/dest.m4a",
-   "sec": 3.138
+   "sec": 6.066,
+   "duck": 5.241
   },
   "goal": {
    "file": "audio/jingle/goal.m4a",
-   "sec": 5.638
+   "sec": 6.707,
+   "duck": 5.912
   },
   "plus": {
    "file": "audio/jingle/plus.m4a",
-   "sec": 2.492
+   "sec": 3.725,
+   "duck": 3.217
   },
   "minus": {
    "file": "audio/jingle/minus.m4a",
-   "sec": 3.323
+   "sec": 3.72,
+   "duck": 3.322
   },
   "lucky": {
    "file": "audio/jingle/lucky.m4a",
-   "sec": 2.933
+   "sec": 3.832,
+   "duck": 3.24
   },
   "miss": {
    "file": "audio/jingle/miss.m4a",
-   "sec": 2.554
+   "sec": 3.103,
+   "duck": 2.718
   },
   "mono": {
    "file": "audio/jingle/mono.m4a",
-   "sec": 2.975
+   "sec": 4.317,
+   "duck": 3.397
   },
   "impAppear": {
    "file": "audio/jingle/impAppear.m4a",
-   "sec": 3.426
+   "sec": 4.531,
+   "duck": 3.703
   },
   "storm": {
    "file": "audio/jingle/storm.m4a",
-   "sec": 3.964
+   "sec": 5.238,
+   "duck": 4.327
   },
   "newyear": {
    "file": "audio/jingle/newyear.m4a",
-   "sec": 4
+   "sec": 5.29,
+   "duck": 4.416
   },
   "event": {
    "file": "audio/jingle/event.m4a",
-   "sec": 2.324
+   "sec": 2.934,
+   "duck": 2.633
   },
   "win": {
    "file": "audio/jingle/win.m4a",
-   "sec": 8.873
+   "sec": 10.184,
+   "duck": 9.119
   }
  },
  "sfx": {
   "ui": {
    "file": "audio/sfx/ui.m4a",
-   "sec": 0.196,
+   "sec": 0.32,
    "rate": [
     0.96,
     1.06
@@ -131,15 +157,23 @@
   },
   "tick": {
    "file": "audio/sfx/tick.m4a",
-   "sec": 0.122
+   "sec": 0.09,
+   "rate": [
+    0.95,
+    1.08
+   ]
   },
   "flap": {
    "file": "audio/sfx/flap.m4a",
-   "sec": 0.16
+   "sec": 0.16,
+   "rate": [
+    0.94,
+    1.06
+   ]
   },
   "dice": {
    "file": "audio/sfx/dice.m4a",
-   "sec": 0.108,
+   "sec": 0.22,
    "rate": [
     0.94,
     1.08
@@ -154,47 +188,51 @@
   },
   "diceStop": {
    "file": "audio/sfx/diceStop.m4a",
-   "sec": 2.016
+   "sec": 2.0
   },
   "step": {
    "file": "audio/sfx/step.m4a",
-   "sec": 0.342
+   "sec": 0.332,
+   "rate": [
+    0.95,
+    1.05
+   ]
   },
   "roll": {
    "file": "audio/sfx/roll.m4a",
-   "sec": 0.196,
+   "sec": 0.25,
    "rate": [
-    0.9,
-    1.12
+    0.92,
+    1.1
    ]
   },
   "cymbal": {
    "file": "audio/sfx/cymbal.m4a",
-   "sec": 1.767
+   "sec": 2.74
   },
   "coin": {
    "file": "audio/sfx/coin.m4a",
-   "sec": 2.09
+   "sec": 1.8
   },
   "lose": {
    "file": "audio/sfx/lose.m4a",
-   "sec": 2.672
+   "sec": 1.7
   },
   "card": {
    "file": "audio/sfx/card.m4a",
-   "sec": 2.311
+   "sec": 1.5
   },
   "buy": {
    "file": "audio/sfx/buy.m4a",
-   "sec": 1.468
+   "sec": 1.566
   },
   "start": {
    "file": "audio/sfx/start.m4a",
-   "sec": 2.096
+   "sec": 1.999
   },
   "dice2": {
    "file": "audio/sfx/dice2.m4a",
-   "sec": 0.109,
+   "sec": 0.22,
    "rate": [
     0.94,
     1.08
@@ -202,7 +240,7 @@
   },
   "dice3": {
    "file": "audio/sfx/dice3.m4a",
-   "sec": 0.136,
+   "sec": 0.22,
    "rate": [
     0.94,
     1.08
@@ -210,7 +248,7 @@
   },
   "dice4": {
    "file": "audio/sfx/dice4.m4a",
-   "sec": 0.113,
+   "sec": 0.22,
    "rate": [
     0.94,
     1.08
@@ -218,7 +256,7 @@
   },
   "dice5": {
    "file": "audio/sfx/dice5.m4a",
-   "sec": 0.14,
+   "sec": 0.22,
    "rate": [
     0.94,
     1.08
@@ -226,10 +264,30 @@
   },
   "dice6": {
    "file": "audio/sfx/dice6.m4a",
-   "sec": 0.124,
+   "sec": 0.22,
    "rate": [
     0.94,
     1.08
+   ]
+  },
+  "snow": {
+   "file": "audio/sfx/snow.m4a",
+   "sec": 1.682
+  },
+  "wind": {
+   "file": "audio/sfx/wind.m4a",
+   "sec": 2.2
+  },
+  "whoosh": {
+   "file": "audio/sfx/whoosh.m4a",
+   "sec": 0.55
+  },
+  "pop": {
+   "file": "audio/sfx/pop.m4a",
+   "sec": 0.252,
+   "rate": [
+    0.95,
+    1.06
    ]
   }
  }
