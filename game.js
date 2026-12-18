@@ -288,7 +288,7 @@ function sellProp(p, q, rate = RULE.SELL_RATE) {
   return v;
 }
 // 物件駅の買う画面（本家と同じく大きなパネル：上に社長と持ち金、まん中に物件の表、下に選んだ物件の説明、いちばん下にボタン）
-// ↑↓でえらぶ・Enter＝買う・Space＝えらぶ（まとめて買う用）・M＝まとめ買い・N＝値切りそろばん・K＝殿さまの口利き・Esc＝やめる
+// ↑↓でえらぶ・Enter＝買う（えらんだ物件があればそれを全部）・Space＝えらぶ（まとめて買う用）・M＝まとめ買い（買えるだけえらぶ。もう一度で外す）・N＝値切りそろばん・K＝殿さまの口利き・Esc＝やめる
 async function stationShop(p, st) {
   const list = props.filter(q => q.st === st);
   if (list.every(q => q.owner >= 0) && !hasFree(st)) return;
@@ -297,6 +297,15 @@ async function stationShop(p, st) {
   if (cur < 0) cur = Math.max(0, list.findIndex(q => q.owner < 0));   // 定価で買えなくても、値引きのカードで買えるかもしれない
   const canBuy = q => q.owner < 0 && q.price <= p.money;
   const buyNow = qs => { qs.forEach(q => buyProp(p, q)); sel.clear(); done = ''; render(); draw(); };
+  const buyPicked = () => { if (sel.size) buyNow([...sel].sort((a, c) => list[a].price - list[c].price).map(k => list[k])); };
+  // まとめ買い：安い順に買えるだけを「えらんだ」状態にする（買うのは購入ボタン）。もう全部えらんであれば外す
+  const bulkKeys = () => bulkPlan(p, st).map(q => list.indexOf(q));
+  const bulkAll = () => { const ks = bulkKeys(); return ks.length > 0 && ks.length === sel.size && ks.every(k => sel.has(k)); };
+  const pickBulk = () => {
+    const ks = bulkKeys(); if (!ks.length) return;
+    const all = bulkAll(); sel.clear(); if (!all) ks.forEach(k => sel.add(k));
+    SFX.ui(); draw();
+  };
   // 値切りそろばん・殿さまの口利き：止まったその場で、えらんでいる物件を安く買う
   const DISC_KEY = { negiri: 'N', kuchiki: 'K' };
   const discPrice = (q, id) => round10(q.price * DISC[id]);
@@ -344,17 +353,18 @@ async function stationShop(p, st) {
       </div>
       <div class="shop-btns">
         <button class="gbtn" data-act="close"><kbd>Esc</kbd>やめる</button><span class="sp"></span>
-        ${sel.size ? `<button class="gbtn" data-act="picked"><kbd>P</kbd>えらんだ${sel.size}件を買う</button>` : ''}
-        <button class="gbtn" data-act="bulk" ${bulk.length ? '' : 'disabled'}><kbd>M</kbd>まとめ買い</button>
-        <button class="gbtn primary" data-act="buy" ${canBuy(q) ? '' : 'disabled'}><kbd>Enter</kbd>買う</button>
+        <button class="gbtn" data-act="bulk" ${bulk.length ? '' : 'disabled'} title="${bulk.length ? '安い順に買えるだけえらぶ（買うのは購入ボタン）' : 'いまの所持金で買える物件はない'}"><kbd>M</kbd>${bulkAll() ? 'まとめ買いを外す' : 'まとめ買い'}</button>
+        ${sel.size ? `<button class="gbtn primary" data-act="picked"><kbd>Enter</kbd>えらんだ${sel.size}件を購入</button>`
+          : `<button class="gbtn primary" data-act="buy" ${canBuy(q) ? '' : 'disabled'}><kbd>Enter</kbd>買う</button>`}
       </div></div>`;
     const b = body();
-    b.querySelectorAll('.srow').forEach(r => { r.onclick = e => { if (e.target.closest('.chk')) return; const k = +r.dataset.k; if (k === cur && canBuy(list[k])) buyNow([list[k]]); else { cur = k; draw(); } }; });
+    // えらんだ物件があるあいだは、行をもう一度押すと（1件だけ買わずに）えらぶ・外す
+    b.querySelectorAll('.srow').forEach(r => { r.onclick = e => { if (e.target.closest('.chk')) return; const k = +r.dataset.k; if (k !== cur) { cur = k; draw(); } else if (sel.size) togglePick(k); else if (canBuy(list[k])) buyNow([list[k]]); }; });
     b.querySelectorAll('[data-pick]').forEach(c => { c.onclick = () => togglePick(+c.dataset.pick); });
     b.querySelector('[data-act="close"]').onclick = () => close('x');
-    b.querySelector('[data-act="buy"]').onclick = () => { if (canBuy(list[cur])) buyNow([list[cur]]); };
-    b.querySelector('[data-act="bulk"]').onclick = () => buyNow(bulkPlan(p, st));
-    const pk = b.querySelector('[data-act="picked"]'); if (pk) pk.onclick = () => buyNow([...sel].sort((a, c) => list[a].price - list[c].price).map(k => list[k]));
+    const by = b.querySelector('[data-act="buy"]'); if (by) by.onclick = () => { if (canBuy(list[cur])) buyNow([list[cur]]); };
+    b.querySelector('[data-act="bulk"]').onclick = pickBulk;
+    const pk = b.querySelector('[data-act="picked"]'); if (pk) pk.onclick = buyPicked;
     b.querySelectorAll('[data-disc]').forEach(x => { x.onclick = () => useDisc(x.dataset.disc); });
     b.querySelector('.srow.cur')?.scrollIntoView({ block: 'nearest' });
   }
@@ -367,10 +377,10 @@ async function stationShop(p, st) {
     close = c;
     G.modalKey = e => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); cur = (cur + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length; SFX.ui(); draw(); return true; }
-      if (e.key === 'Enter') { e.preventDefault(); if (canBuy(list[cur])) buyNow([list[cur]]); return true; }
+      if (e.key === 'Enter') { e.preventDefault(); if (sel.size) buyPicked(); else if (canBuy(list[cur])) buyNow([list[cur]]); return true; }
       if (e.code === 'Space') { e.preventDefault(); togglePick(cur); return true; }
-      if (e.key === 'm') { buyNow(bulkPlan(p, st)); return true; }
-      if (e.key === 'p' && sel.size) { buyNow([...sel].sort((a, c2) => list[a].price - list[c2].price).map(k => list[k])); return true; }
+      if (e.key === 'm') { pickBulk(); return true; }
+      if (e.key === 'p' && sel.size) { buyPicked(); return true; }
       const dk = Object.keys(DISC_KEY).find(id => DISC_KEY[id].toLowerCase() === e.key);
       if (dk && p.cards.some(c => c.id === dk)) { useDisc(dk); return true; }
       return false;

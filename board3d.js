@@ -1296,31 +1296,15 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     });
   }
   // ---------- 線路の上を走る ----------
-  // コマはいつもレールの中心線の上にいる。同じマスに何台かいるときは、線路の上に前後に並ぶ（あとから来た列車はうしろで止まる）
+  // コマはいつもレールの中心線の上にいる。同じマスに何台かいるときは重なる（本家と同じ）
   const railY = id => low[id] ? SEA_SQ + .06 : LAND + (nodes[id].type === 'st' ? .2 : .16);
   const center = id => { const n = nodes[id], [x, z] = W(n.gx, n.gy); return new THREE.Vector3(x, railY(id), z); };
   const dirOf = (a, b) => { const p = center(a), q = center(b); return new THREE.Vector3(Math.sign(q.x - p.x), 0, Math.sign(q.z - p.z)); };
   const headingVec = yaw => new THREE.Vector3(Math.round(Math.sin(yaw)), 0, Math.round(Math.cos(yaw)));
   const yawOf = d => Math.atan2(d.x, d.z);
-  // 止まれる場所の候補：マスの中心 → 来た線路のうしろ → 前の線路 → ほかの線路。どれも実際にある線路の上。
-  // 4台目以降は横の待避線（駅では駅舎と反対側）
-  const PARK = 1.6;   // 2両編成がぶつからない間かく（となりのマスの中心）
   const hasLink = (id, d) => adj[id].some(v => dirOf(id, v).dot(d) > .9);
-  function parkSpots(id, head) {
-    const c = center(id), out = [{ pos: c.clone(), head: head.clone(), via: true }];
-    const back = head.clone().negate();
-    if (hasLink(id, back)) out.push({ pos: c.clone().addScaledVector(back, PARK), head: head.clone(), via: false });
-    if (hasLink(id, head)) out.push({ pos: c.clone().addScaledVector(head, PARK), head: head.clone(), via: true });
-    adj[id].map(v => dirOf(id, v)).filter(d => Math.abs(d.dot(head)) < .1)
-      .forEach(d => out.push({ pos: c.clone().addScaledVector(d, PARK), head: d, via: true }));
-    const side = new THREE.Vector3(head.z, 0, -head.x), sd = sideOf[id];
-    if (sd && side.x * sd.dx + side.z * sd.dz > 0) side.negate();
-    out.push({ pos: c.clone().addScaledVector(side, .46), head: head.clone(), via: true });
-    return out;
-  }
-  // そのマスで空いている止まり場所（自分以外の止まっている列車の数で決める）
-  const slotAt = (i, id) => tokens.filter((t, k) => k !== i && t.node === id && !t.moving).length;
-  const parkSpot = (i, id, head) => { const sp = parkSpots(id, head); return sp[Math.min(slotAt(i, id), sp.length - 1)]; };
+  // 止まる場所はいつもマスの中心。同じマスに何台かいても並べずに重ねる（本家と同じ）
+  const parkSpot = (i, id, head) => ({ pos: center(id), head: head.clone() });
   // 置くときの向き：うしろに線路がある向き（＝その線路から来た向き）
   function restHeading(t, id) {
     const links = adj[id].map(v => dirOf(id, v)), h = headingVec(t.g.rotation.y), both = d => hasLink(id, d) && hasLink(id, d.clone().negate());
@@ -1414,16 +1398,13 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     const d0 = path[0] !== from ? dirOf(from, path[0]) : null;   // 最初に進む向き
     if (d0 && d0.dot(new THREE.Vector3(Math.sin(t.g.rotation.y), 0, Math.cos(t.g.rotation.y))) < -.5) reverseCars(t);   // 車体の向きと逆なら前後を入れかえる
     const spot = parkSpot(i, path.at(-1), endHead), end = spot.pos;
-    // 通る点：いまの位置 → 出発マスの中心 → 途中のマスの中心 → 止まる位置
+    // 通る点：いまの位置 → 出発マスの中心 → 途中のマスの中心 → 止まるマスの中心
     const wps = [t.g.position.clone()];
     const c0 = center(from);
     const off0 = wps[0].clone().sub(c0).setY(0);
     const beyond = d0 && off0.dot(d0) > .05 && Math.abs(off0.x * d0.z - off0.z * d0.x) < .1;   // もう進む向きの線路の上にいる（中心へもどらない）
     if (wps[0].distanceTo(c0) > .05 && !beyond) wps.push(c0);
     path.slice(0, -1).forEach(id => wps.push(center(id)));
-    const last = center(path.at(-1));
-    // うしろに並ぶときは中心まで行かずに手前で止まる。ほかは中心を通ってから
-    if (spot.via && last.distanceTo(end) > .01) wps.push(last);
     wps.push(end);
     const pts = railPolyline(wps);
     const cum = [0]; for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + pts[k].distanceTo(pts[k - 1]));
