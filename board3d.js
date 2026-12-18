@@ -1,5 +1,6 @@
 // いしかわ鉄道すごろく：Three.js の盤面（おもちゃの模型のようなジオラマ）
 import * as THREE from './vendor/three.module.js';
+import { GLTFLoader } from './vendor/addons/loaders/GLTFLoader.js';
 import { nodes, adj, props, STATION_IDS, TERRAIN, SQ, CARD_TABLE, BIG, BOUNDS } from './data.js';
 
 const [BX0, BY0, BX1, BY1] = BOUNDS;
@@ -8,6 +9,14 @@ const SEA_SQ = 0.2;                                   // 航路（海の上）�
 const MW = BX1 - BX0, MH = BY1 - BY0;                 // 地図の広さ（マス）
 const CELL = 1.6;                                    // マスとマスの間隔（マスの大きさは変えずに間を広げる）
 const W = (gx, gy) => [(gx - CX) * CELL, (gy - CZ) * CELL];
+// 乗り物の模型（models/vehicles2/<種類>.glb）を読む。盤をいくつ作っても読むのは 1 回（形 { 種類: { 部品の名前: ジオメトリ } }）
+const vmCache = {};
+function vehicleModels(kinds) {
+  const loader = new GLTFLoader();
+  return Promise.all(kinds.map(k => (vmCache[k] ||= loader.loadAsync(new URL(`./models/vehicles2/${k}.glb`, import.meta.url).href).then(gl => {
+    const o = {}; gl.scene.traverse(m => { if (m.isMesh) o[m.name.split('_')[2]] = m.geometry; }); return o;
+  })).then(o => [k, o]))).then(Object.fromEntries);
+}
 const QUALITY = {
   high: { pr: 2, shadows: true, trees: 5600, snow: 900 },
   mid: { pr: 1.5, shadows: false, trees: 2800, snow: 500 },
@@ -1063,9 +1072,44 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     labels.set(id, { el: d, big: BIG.includes(n.name), pos: new THREE.Vector3(W(n.gx, n.gy)[0], stTop(id) + .25, W(n.gx, n.gy)[1]) });
   });
 
+  // ---------- 乗り物の模型（Blender で作った模型。tools/blender/vehicles2_mini.py → models/vehicles2/<種類>.glb） ----------
+  // 読めるまではコードの模型で、読めたら今いるコマも作り直す。読めなければコードの模型のまま。
+  // ?train=… でふつうの電車、?vmodel=… で急行と船をコードの模型のままにできる（見比べ用）。
+  // 模型は列車の拡大（carScale）の内側の寸法で書いてある。材質は Paint（塗り）/ Band（持ち主の色 × 頂点色の明るさ）/ Glass / Light / Dark（床下・台車）
+  const VQ = new URLSearchParams(location.search);
+  const VKINDS = ['train', 'noto', 'kaga', 'hakusan', 'kinpaku', 'ryusei', 'ship'].filter(k => k === 'train' ? !VQ.get('train') : !VQ.get('vmodel'));
+  const VM = {}, vmats = {};
+  const VSHINE = { kaga: ['#fff4c0', 40], hakusan: ['#ffffff', 50], kinpaku: ['#fff3b8', 90], ryusei: ['#ffffff', 90] };   // つやのある塗り
+  const vmat = (k, part, color) => {
+    const key = k + part + (part === 'Band' ? color : '');
+    if (vmats[key]) return vmats[key];
+    return vmats[key] = part === 'Light' ? new THREE.MeshBasicMaterial({ vertexColors: true })
+      : part === 'Band' ? new THREE.MeshLambertMaterial({ color, vertexColors: true })
+      : part === 'Glass' ? new THREE.MeshPhongMaterial({ vertexColors: true, specular: '#9fc4ff', shininess: 90 })
+      : part === 'Paint' && VSHINE[k] ? new THREE.MeshPhongMaterial({ vertexColors: true, specular: VSHINE[k][0], shininess: VSHINE[k][1] })
+      : new THREE.MeshLambertMaterial({ vertexColors: true });
+  };
+  function vehicleModel(k, color, g = new THREE.Group()) {
+    for (const part in VM[k]) {
+      const m = shadowy(new THREE.Mesh(VM[k][part], vmat(k, part, color)), part !== 'Glass' && part !== 'Light', false);
+      m.userData.vboard = true; g.add(m);
+    }
+    return g;
+  }
+  if (VKINDS.length) vehicleModels(VKINDS).then(m => { Object.assign(VM, m); tokens.forEach(remakeToken); }).catch(() => {});   // 読めなければコードの模型のまま
+  // コマの模型を作り直す（模型が読めたとき）
+  function remakeToken(t) {
+    if (t.onSea) { const s = makeShip(t.color); t.g.clear(); t.g.add(s); t.anim = s.userData.anim; return; }
+    const c = makeCars(t.vehicle || null, t.color);
+    t.g.clear(); [...c.lead.children].forEach(x => t.g.add(x));
+    t.tail.clear(); [...c.tail.children].forEach(x => t.tail.add(x));
+    t.anim = c.anim; t.gap = c.gap; placeTail(t);
+  }
+
   // ---------- 列車のコマ ----------
   const tokens = [];
   function makeTrain(color) {
+    if (VM.train) { const g = vehicleModel('train', color); g.scale.setScalar(1.2); return g; }
     const g = new THREE.Group();
     const add = (geo, mat, x, y, z) => { const m = shadowy(new THREE.Mesh(geo, mat), true, false); m.position.set(x, y, z); g.add(m); return m; };
     add(box(.4, .26, .84), flat(color), 0, .2, 0);
@@ -1135,18 +1179,21 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
       add(box(.38, .1, .03), bodyM, 0, .21, -len / 2);
       band(len + .01, .1); wheels([-len / 2 + .2, len / 2 - .2]);
     };
-    if (kind === 'noto') railcar(.92, flat('#c8352e'), flat('#f1c94a'), flat('#e8e2d6'), true);
+    if (VM[kind]) vehicleModel(kind, color, g);   // Blender の模型
+    else if (kind === 'noto') railcar(.92, flat('#c8352e'), flat('#f1c94a'), flat('#e8e2d6'), true);
     else if (kind === 'kaga') express(.92, shiny('#f3c534', '#fff4c0', 50), .5, false, shiny('#f3c534', '#fff4c0', 50));
     else if (kind === 'hakusan') express(1.0, shiny('#f4f6fa', '#ffffff', 60), .62, true, shiny('#f4f6fa', '#ffffff', 60), flat('#1f4aa8'));
     else if (kind === 'kinpaku') {
       const gold = shiny('#d29f22', '#fff3b8', 110);
       railcar(.92, gold, gold, shiny('#f2cf6a', '#fff6c8', 90), true);
+    } else if (kind === 'ryusei') {
+      express(1.0, shiny('#d9dee8', '#ffffff', 100), .66, true, shiny('#eef1f6', '#ffffff', 100), flat('#3a4f8f'));
+    }
+    if (kind === 'kinpaku') {
       // 金箔が舞う
       const sm = new THREE.MeshBasicMaterial({ color: '#ffe27a' });
       const sp = Array.from({ length: 10 }, (_, k) => { const m = new THREE.Mesh(sparkGeo, sm); g.add(m); return { m, ph: k / 10 * Math.PI * 2, r: .38 + (k % 3) * .08 }; });
       anim.push(t => sp.forEach(({ m, ph, r }) => { const a = t * 2.2 + ph; m.position.set(Math.cos(a) * r, .2 + ((t * .5 + ph) % 1) * .45, Math.sin(a) * r * 1.4); m.rotation.y = t * 4 + ph; }));
-    } else if (kind === 'ryusei') {
-      express(1.0, shiny('#d9dee8', '#ffffff', 100), .66, true, shiny('#eef1f6', '#ffffff', 100), flat('#3a4f8f'));
     }
     g.userData.anim = anim;
     return g;
@@ -1185,6 +1232,8 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     g.scale.set(1 / (1.2 * CAR_W), 1 / 1.2, 1 / (1.2 * CAR_L));   // 列車の拡大（carScale）を打ち消して、ここの寸法そのままに
     g.add(body);
     const add = (geo, mat, x, y, z) => { const m = shadowy(new THREE.Mesh(geo, mat), true, false); m.position.set(x, y, z); body.add(m); return m; };
+    if (VM.ship) vehicleModel('ship', color, body);   // Blender の模型
+    else {
     const white = flat('#f6f4ee'), red = flat('#b8343b'), col = flat(color);
     add(box(.5, .1, .92), red, 0, .02, -.04);                       // 船底
     add(box(.54, .12, .96), white, 0, .13, -.04);                   // 船体
@@ -1198,6 +1247,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     add(box(.27, .04, .19), glassM, 0, .47, .02);
     add(new THREE.CylinderGeometry(.06, .075, .2, 10), col, 0, .5, -.24);   // 煙突
     add(new THREE.CylinderGeometry(.062, .062, .04, 10), flat('#26282c'), 0, .61, -.24);
+    }
     // 船のうしろの白い波
     const foam = new THREE.Mesh(new THREE.PlaneGeometry(.5, .9), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .55, depthWrite: false }));
     foam.rotation.x = -Math.PI / 2; foam.position.set(0, -.02, -.9); g.add(foam);
