@@ -1994,13 +1994,40 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   { const pole = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, 1.1, 6), flat('#5b4636')); pole.position.y = .55; flag.add(pole);
     const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(.55, -.17); sh.lineTo(0, -.34);
     const f = new THREE.Mesh(new THREE.ShapeGeometry(sh), lam('#d7263d', { side: THREE.DoubleSide })); f.position.set(.02, 1.08, 0); flag.add(f); }
+  // Blender で一から作った旗（tools/blender/flag_mini.py → models/flag/flag_mini.glb）に中身を差しかえる。布は頂点を毎コマずらしてはためかせる。?flag=old で前の旗
+  let flagCloth = null, flagNew = false;
+  if (new URLSearchParams(location.search).get('flag') !== 'old') new GLTFLoader().loadAsync(new URL('./models/flag/flag_mini.glb', import.meta.url).href).then(gltf => {
+    const src = {}; gltf.scene.traverse(o => { if (o.isMesh) src[o.name] = o; });
+    if (!src.SM_Pole || !src.SM_Cloth) throw new Error('部品が足りない');
+    flag.clear();
+    const pole = new THREE.Mesh(src.SM_Pole.geometry, new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const geo = src.SM_Cloth.geometry, pos = geo.attributes.position;
+    const cloth = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    pole.castShadow = cloth.castShadow = true; flag.add(pole, cloth);
+    const { hoist = .034, width = .62 } = src.SM_Cloth.userData;
+    flagCloth = { pos, rest: Float32Array.from(pos.array), hoist, width, geo };
+    flagNew = true; window.__flag = true; if (destId >= 0) setDest(destId);
+  }).catch(e => console.warn('旗の模型が読めなかった（前の旗のまま）', e));
+  // 布：棒から離れるほど大きく、先へ流れる波でゆらす（前後と少し上下）
+  function flagTick(t) {
+    if (!flagCloth) return;
+    const { pos, rest, hoist, width, geo } = flagCloth, a = pos.array;
+    for (let k = 0; k < a.length; k += 3) {
+      const x = rest[k], u = Math.max(0, (x - hoist) / width), ph = t * 5.2 - u * 7;
+      a[k] = x - u * u * .03 * (1 + Math.sin(ph * .5));
+      a[k + 1] = rest[k + 1] + Math.sin(ph + 1.3) * .012 * u;
+      a[k + 2] = rest[k + 2] + (Math.sin(ph) * .06 + Math.sin(ph * 1.7 + .4) * .015) * u;
+    }
+    pos.needsUpdate = true; geo.computeVertexNormals();
+  }
   const destRing = new THREE.Mesh(new THREE.RingGeometry(.7, .85, 40), new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, depthWrite: false }));
   destRing.rotation.x = -Math.PI / 2;
   scene.add(beam, flag, destRing);
   let destId = -1;
   function setDest(id) {
     destId = id; const n = nodes[id], [x, z] = W(n.gx, n.gy);
-    beam.position.set(x, LAND + 4.5, z); flag.position.set(x + .35, stTop(id) - .15, z + .1); destRing.position.set(x, LAND + .22, z);
+    beam.position.set(x, LAND + 4.5, z); if (flagNew) { flag.position.set(x - .42, LAND + .26, z + .42); flag.scale.setScalar(1.2); }   // 新しい旗は台ごとホームの手前左のすみに立てる（駅舎は手前に建たない）
+    else flag.position.set(x + .35, stTop(id) - .15, z + .1); destRing.position.set(x, LAND + .22, z);
     labels.forEach((l, k) => l.el.classList.toggle('dest', k === id));
   }
 
@@ -2187,7 +2214,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     });
     impTick(t, dt); dropTick(t);
     beam.material.opacity = .16 + Math.sin(t * 3) * .07; destRing.scale.setScalar(1 + (t % 1.2) * .35); destRing.material.opacity = 1 - (t % 1.2) / 1.2;
-    flag.rotation.y = Math.sin(t * 1.5) * .3;
+    flag.rotation.y = Math.sin(t * 1.5) * (flagNew ? .18 : .3); flagTick(t);
     waveTex.offset.set(t * .012, Math.sin(t * .4) * .02); waterU.uTime.value = t; waterU.uAmp.value = 1 - .8 * smooth(22, 60, cam.dist);
     waves.material.opacity = .22 * (1 - smooth(18, 40, cam.dist));
     const mo = smooth(26, 46, cam.dist) * .9; mapTexts.forEach(m => { m.visible = mo > .01; m.material.opacity = mo; });
