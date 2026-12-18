@@ -1,0 +1,13 @@
+{
+ "tris": {
+  "P_king_Head_Ice": 438,
+  "P_tabi_Head_Cloth": 368,
+  "P_tabi_ArmL_Cloth": 144,
+  "P_tsumuji_ArmL_Cloth": 20,
+  "P_tsumuji_ArmL_Cloth_Spin": 28,
+  "P_nadare_ArmL_Cloth": 796,
+  "P_baramaki_ArmL_Cloth": 332,
+  "P_mini_ArmL_Cloth": 324
+ },
+ "total_tris": 2450
+}

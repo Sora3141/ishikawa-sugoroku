@@ -1900,6 +1900,19 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     if (src.SM_ArmR_Cloth?.userData.hand) IMP.ball.position.set(...src.SM_ArmR_Cloth.userData.hand);
     straw.color.copy(IMP.tint); IMP.straw = straw;   // 姿ごとのわらの色はこちらに掛ける
     window.__fubuki = true;
+    // 姿ごとの小物（tools/blender/fubuki_props.py → models/fubuki/fubuki_props.glb）。名前 P_<姿>_<入れ物>_<材質>[_Spin]。
+    // 入れ物（頭・左腕）の軸からの位置で作ってあるので、その入れ物に足す。今の姿の物だけ見せる（impTick）。_Spin は風車の羽根で、z 軸で回す
+    return new GLTFLoader().loadAsync(new URL('./models/fubuki/fubuki_props.glb', import.meta.url).href).then(g2 => {
+      const ice = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: '#ffffff', emissive: '#16324a' });
+      IMP.props = [];
+      g2.scene.traverse(o => {
+        const [, kind, p, mat, spin] = (o.isMesh && o.name.match(/^P_([a-z]+)_([A-Za-z]+)_([A-Za-z]+)(_Spin)?/)) || [];
+        if (!part[p]) return;
+        const m = new THREE.Mesh(o.geometry, mat === 'Ice' ? ice : cloth); m.position.copy(o.position); m.castShadow = true; m.visible = false;
+        m.userData.kind = kind; if (spin) IMP.spin = m; part[p].add(m); IMP.props.push(m);
+      });
+      window.__fubukiProps = IMP.props.length;
+    }).catch(e => console.warn('ふぶき小僧の小物が読めなかった（小物なし）', e));
   }).catch(e => console.warn('ふぶき小僧の模型が読めなかった（前の模型のまま）', e));
   // 浮かんでいる足もとの影
   const impShadow = new THREE.Mesh(new THREE.PlaneGeometry(.7, .7), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, opacity: .35, depthWrite: false }));
@@ -1954,6 +1967,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     if (!impShadow.visible) { zs.forEach(z => { z.visible = false; }); return; }
     const A = IMP.anim, k = A ? Math.min(1, (t - A.t0) / A.dur) : 0, home = impSpot(IMP.owner);
     const L = look(IMP.kind);
+    if (IMP.props) { IMP.props.forEach(m => { m.visible = m.userData.kind === IMP.kind; }); if (IMP.spin) IMP.spin.rotation.z = -t * 9; }   // 姿ごとの小物と、回る風車
     let lift = Math.sin(t * 2.6) * .06, spin = 0, extra = 1, face = L.face || 'happy';
     let armL = .35 + Math.sin(t * 2) * .12, armR = -.35 - Math.sin(t * 2 + 1) * .12, bodyTilt = Math.sin(t * 1.7) * .06;
     IMP.ball.visible = false;
