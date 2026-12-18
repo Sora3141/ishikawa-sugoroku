@@ -1975,15 +1975,26 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   const dropMats = { money: lam('#f2c14e'), card: lam('#ffffff'), prop: lam('#d7263d') };
   const dropGeo = { money: new THREE.CylinderGeometry(.22, .22, .09, 20), card: new THREE.BoxGeometry(.28, .38, .04), prop: new THREE.CylinderGeometry(.08, .08, .42, 12) };
   const dropGroup = new THREE.Group(); scene.add(dropGroup);
+  // Blender で一から作った小判・カード・権利書の巻物（tools/blender/drops_mini.py → models/drops/drops_mini.glb）に差しかえる。?drops=old で前の形
+  let dropNew = false, lastDrops = [];
+  if (new URLSearchParams(location.search).get('drops') !== 'old') new GLTFLoader().loadAsync(new URL('./models/drops/drops_mini.glb', import.meta.url).href).then(gltf => {
+    const src = {}; gltf.scene.traverse(o => { if (o.isMesh) src[o.name] = o; });
+    if (!src.SM_Money || !src.SM_Card || !src.SM_Prop) throw new Error('部品が足りない');
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });   // 小さな飾りの面の向きがまちまちなので両面
+    Object.assign(dropGeo, { money: src.SM_Money.geometry, card: src.SM_Card.geometry, prop: src.SM_Prop.geometry });
+    dropMats.money = dropMats.card = dropMats.prop = mat;
+    dropNew = true; window.__drops = true; setDrops(lastDrops);
+  }).catch(e => console.warn('ばらまかれた物の模型が読めなかった（前の形のまま）', e));
   function setDrops(list) {
+    lastDrops = list;
     while (dropGroup.children.length) dropGroup.remove(dropGroup.children[0]);
     const per = {};
     list.forEach(d => {
       const n = nodes[d.st], k = per[d.st] = (per[d.st] || 0) + 1, [x, z] = W(n.gx, n.gy);
       const m = new THREE.Mesh(dropGeo[d.kind], dropMats[d.kind]); m.castShadow = true;
-      if (d.kind === 'money') m.rotation.x = Math.PI / 2;
-      if (d.kind === 'prop') m.rotation.z = Math.PI / 2;
-      m.userData = { x: x + (k - 1) * .3, z, y: railY(d.st) + .54, ph: Math.random() * 6 }; dropGroup.add(m);
+      if (!dropNew && d.kind === 'money') m.rotation.x = Math.PI / 2;
+      if (!dropNew && d.kind === 'prop') m.rotation.z = Math.PI / 2;
+      m.userData = { x: x + (k - 1) * (dropNew ? .36 : .3), z, y: railY(d.st) + .54, ph: Math.random() * 6 }; dropGroup.add(m);
     });
   }
   function dropTick(t) { dropGroup.children.forEach(m => { const u = m.userData; m.position.set(u.x, u.y + Math.sin(t * 2 + u.ph) * .08, u.z); m.rotation.y = t * 1.5 + u.ph; }); }
