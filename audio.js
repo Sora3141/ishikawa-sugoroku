@@ -235,10 +235,13 @@ export function createAudio(store) {
       man = m && typeof m === 'object' ? m : null;
       if (ctx && ctx.state === 'running') sync();
       if (!man) return;
-      // いま鳴らしたい曲と、効果音・ジングル（小さい）を1つずつ読んでおく。ほかの曲は鳴らすときに読む
+      // いま鳴らしたい曲と、効果音・ジングル（小さい）を、6つずつ同時に読んでおく。ほかの曲は鳴らすときに読む
+      // （1つずつ順に読むと、開いてすぐの数秒は読めていない音が前の合成音で鳴ってしまう）
       const order = [...[want].filter(n => n && man.bgm?.[n]).map(n => ['bgm', n]),
         ...Object.keys(man.sfx || {}).map(n => ['sfx', n]), ...Object.keys(man.jingle || {}).map(n => ['jingle', n])];
-      for (const [kind, name] of order) { loadFile(kind, name); await loading[kind + '/' + name]; }
+      let next = 0;
+      const worker = async () => { while (next < order.length) { const [kind, name] = order[next++]; loadFile(kind, name); await loading[kind + '/' + name]; } };
+      await Promise.all(Array.from({ length: 6 }, worker));
     });
   }
   // 読み込み済みなら AudioBuffer を返す。まだなら読みはじめて null（曲は、読み終わると鳴らしなおす）
