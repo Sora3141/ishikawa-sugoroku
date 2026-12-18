@@ -915,16 +915,35 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   const part = (g, geo, mat, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = shadowy(new THREE.Mesh(geo, mat)); m.position.set(x, y, z); m.scale.set(sx, sy, sz); g.add(m); return m; };
   if (LMK.kanazawa) {   // 鼓門（鼓のしめ緒のようにねじれた木の柱）と、ガラスのもてなしドーム
     const { at, st } = LMK.kanazawa, g = lmGroup(at, st), wm = lam('#b07a48'), wd = lam('#8a5a33');
+    // 鼓門はまずコードの模型を建て、Blender で作った模型（models/tsuzumimon/tsuzumimon.glb、tools/blender/tsuzumimon.py）が
+    // 読めたら差しかえる。読めなければコードの模型のまま。?tsuzumi=code でコードの模型だけを見られる（見比べ用）
+    const gate = new THREE.Group(); g.add(gate);
     [-.36, .36].forEach(px => {   // 柱：細い板を輪に並べてねじる（まん中がくびれた鼓の形）
       for (let k = 0; k < 18; k++) {
-        const pv = new THREE.Group(); pv.position.set(px, 0, .3); pv.rotation.y = k / 18 * Math.PI * 2; g.add(pv);
+        const pv = new THREE.Group(); pv.position.set(px, 0, .3); pv.rotation.y = k / 18 * Math.PI * 2; gate.add(pv);
         part(pv, box(.03, .9, .016), wm, .085, .45, 0).rotation.x = .3;
       }
-      part(g, new THREE.CylinderGeometry(.13, .13, .05, 18), wd, px, .025, .3);   // 足もとの台
+      part(gate, new THREE.CylinderGeometry(.13, .13, .05, 18), wd, px, .025, .3);   // 足もとの台
     });
-    part(g, box(1.06, .06, .26), wd, 0, .9, .3);                    // 梁
-    for (let k = -4; k <= 4; k++) part(g, box(.035, .05, .5), wm, k * .13, .955, .3);   // 屋根の格子
-    part(g, box(1.22, .03, .54), lam('#6e4528'), 0, .995, .3);
+    part(gate, box(1.06, .06, .26), wd, 0, .9, .3);                    // 梁
+    for (let k = -4; k <= 4; k++) part(gate, box(.035, .05, .5), wm, k * .13, .955, .3);   // 屋根の格子
+    part(gate, box(1.22, .03, .54), lam('#6e4528'), 0, .995, .3);
+    if (new URLSearchParams(location.search).get('tsuzumi') !== 'code') {
+      performance.mark('tsuzumimon-start');
+      new GLTFLoader().loadAsync(new URL('./models/tsuzumimon/tsuzumimon.glb', import.meta.url).href).then(gltf => {
+        const model = gltf.scene;
+        model.traverse(o => {   // ほかの模型と同じ光の当たり方にする（色板の絵はそのまま、平らな影）
+          if (!o.isMesh) return;
+          const map = o.material.map;
+          // 色板は1マス1色。縮小用のぼかし（ミップマップ）を使うと遠くで空きの黒いマスと混ざって暗くなるので、最近傍だけで引く
+          if (map) { map.colorSpace = THREE.SRGBColorSpace; map.minFilter = map.magFilter = THREE.NearestFilter; map.generateMipmaps = false; map.needsUpdate = true; }
+          o.material.dispose(); o.material = new THREE.MeshLambertMaterial({ map, flatShading: true }); shadowy(o);
+        });
+        model.position.set(0, 0, .3);
+        g.remove(gate); g.add(model);
+        performance.measure('tsuzumimon', 'tsuzumimon-start');
+      }).catch(() => {});   // 読めなければコードの鼓門のまま
+    }
     const domeMat = new THREE.MeshPhongMaterial({ color: '#d6eef8', transparent: true, opacity: .5, shininess: 160, specular: '#ffffff', depthWrite: false, side: THREE.DoubleSide });
     const dome = new THREE.Mesh(new THREE.SphereGeometry(.64, 36, 14, 0, Math.PI * 2, 0, Math.PI / 2), domeMat);
     dome.scale.set(1.15, .7, 1); dome.position.set(0, 0, -.34); dome.renderOrder = 2; g.add(dome);
@@ -1953,6 +1972,6 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     setPlayers, placeToken, runPath, setVehicle, setCurrent, setImp, setDrops, impAct, focusImp, setDest, setCandidates, clearCandidates, fx, setSeason, setQuality,
     quality: () => qName, focusNode, track, fitNodes, fitAll, zoom, layoutSquares, setStation, setBuyMark,
     tokenNode: i => tokens[i]?.node,
-    _debug: { cam, camera, tokens, W, LAND, renderer, scene, labels, LMK },
+    _debug: { cam, camera, tokens, W, LAND, renderer, scene, labels, LMK, season: () => season },
   });
 }

@@ -20,6 +20,15 @@ XS=1.4 python3 tools/geoterrain.py   # 県境・湖の形 → tools/terrain.json
 S=2.6 python3 tools/buildmap.py      # places/*.json と terrain.json → map.js
 ```
 
+## 盤の模型
+
+駅・木・町の家とビル・名所・マス・線路・湖岸・乗り物・鼓門は、Blender（画面なしの `blender -b`）で一から作った模型（`models/`）。
+レシピは `tools/blender/<名前>_mini.py`。盤（`board3d.js`）がコードで作った形を、`models3d.js` があとから差しかえる（乗り物と鼓門は `board3d.js` の中）。読めなければコードの形のまま。
+
+```bash
+blender -b --factory-startup --python tools/blender/landmarks_mini.py -- --out models/landmarks
+```
+
 ## 音
 
 BGM・ジングル・効果音は `tools/sound/` の Python で作って、音のファイル（`audio/`）に書き出す。楽譜は `tools/sound/songs/`（書き方は `tools/sound/score.py` の先頭）。
