@@ -1,0 +1,38 @@
+{
+ "tris": {
+  "SM_Boat_Blue": 550,
+  "SM_Boat_Red": 550,
+  "SM_PierDeck": 156,
+  "SM_PierPost": 86,
+  "SM_Bridge": 96
+ },
+ "size": {
+  "SM_Boat_Blue": [
+   0.256,
+   0.404,
+   0.66
+  ],
+  "SM_Boat_Red": [
+   0.256,
+   0.404,
+   0.66
+  ],
+  "SM_PierDeck": [
+   1.0,
+   0.072,
+   0.5
+  ],
+  "SM_PierPost": [
+   0.09,
+   1.0,
+   0.09
+  ],
+  "SM_Bridge": [
+   0.574,
+   1.0,
+   0.184
+  ]
+ },
+ "flipped": {},
+ "ring_ok": true
+}
