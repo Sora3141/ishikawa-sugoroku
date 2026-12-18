@@ -26,6 +26,7 @@ const ART = {
   card_monotobi: 'img/card-monotobi.webp', card_fudasho: 'img/card-fudasho.webp', card_tonari: 'img/card-tonari.webp', card_tairyo: 'img/card-tairyo.webp',
   card_negiri: 'img/card-negiri.webp', card_kuchiki: 'img/card-kuchiki.webp', card_shirotori: 'img/card-shirotori.webp', card_meshiage: 'img/card-meshiage.webp',
   card_tsubute: 'img/card-tsubute.webp', card_yoriai: 'img/card-yoriai.webp', card_utsushi: 'img/card-utsushi.webp', card_ikisaki: 'img/card-ikisaki.webp',
+  card_oroshi: 'img/card-oroshi.webp', card_kita: 'img/card-kita.webp', card_minami: 'img/card-minami.webp',
   evSakura: 'img/ev-sakura.webp', evTeichi: 'img/ev-teichi.webp', evKiriko: 'img/ev-kiriko.webp', evInekari: 'img/ev-inekari.webp',
   bgKessan: 'img/bg-kessan.webp',
   evKani: 'img/ev-kani.webp', evGosetsu: 'img/ev-gosetsu.webp', evKanjikomi: 'img/ev-kanjikomi.webp',

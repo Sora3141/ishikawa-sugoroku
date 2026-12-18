@@ -70,9 +70,9 @@ export const CARDS = {
   ryusei:  { name: '九谷流星号', kind: 'move', dice: 8, tank: 1, oneShot: true, price: 15000, tier: 2, art: 'card_ryusei', desc: 'サイコロ8個。1回で使い切り' },
   tengu:   { name: '天狗のうちわ', kind: 'one', price: 1000, tier: 0, art: 'card_jump', desc: 'どこかの駅へ吹き飛ぶ（行き先はランダム）' },
   // 目的地に近づくカード（本家の「目的地の近くへ飛ぶ」「方角へ飛ぶ」にあたる。名前はオリジナル）。direction＝北なら gy の小さいほう（能登）、南なら大きいほう（加賀）
-  oroshi:  { name: '白山おろし', kind: 'one', price: 4500, tier: 1, desc: '目的地から1〜9マスのどこかへ吹き飛ぶ' },
-  kita:    { name: '北へ吹く風', kind: 'one', price: 1200, tier: 0, dir: -1, desc: '今より北（能登のほう）の駅からくじで4つ選ばれ、1つえらんで飛ぶ' },
-  minami:  { name: '南へ吹く風', kind: 'one', price: 1200, tier: 0, dir: 1, desc: '今より南（加賀のほう）の駅からくじで4つ選ばれ、1つえらんで飛ぶ' },
+  oroshi:  { name: '白山おろし', kind: 'one', price: 4500, tier: 1, art: 'card_oroshi', desc: '目的地から1〜9マスのどこかへ吹き飛ぶ' },
+  kita:    { name: '北へ吹く風', kind: 'one', price: 1200, tier: 0, dir: -1, art: 'card_kita', desc: '今より北（能登のほう）の駅からくじで4つ選ばれ、1つえらんで飛ぶ' },
+  minami:  { name: '南へ吹く風', kind: 'one', price: 1200, tier: 0, dir: 1, art: 'card_minami', desc: '今より南（加賀のほう）の駅からくじで4つ選ばれ、1つえらんで飛ぶ' },
   nerai:   { name: 'ねらい撃ち札', kind: 'one', price: 3000, tier: 1, art: 'card_nerai', desc: 'サイコロ1個の目を1〜6から自分で決める' },
   yuki:    { name: '雪だるま足止め', kind: 'one', price: 4000, tier: 1, art: 'card_yuki', desc: 'ほかの全員が3か月のあいだ1マスずつしか進めない' },
   osukui:  { name: 'お救い札', kind: 'one', price: 5000, tier: 1, art: 'card_osukui', desc: '全員の借金を帳消しにする' },

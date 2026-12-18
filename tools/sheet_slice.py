@@ -2,6 +2,7 @@
 # 使い方: python3 -I tools/sheet_slice.py <カードのシート> <正方形のシート> <出力先>
 #        python3 -I tools/sheet_slice.py new-cards <追加カードのシートA> <シートB> <出力先>
 #        python3 -I tools/sheet_slice.py imps <厄介者と神様のシート> <出力先>
+#        python3 -I tools/sheet_slice.py jump-cards <目的地へ飛ぶカード3枚のシート> <出力先>
 import sys, numpy as np
 from PIL import Image
 from scipy import ndimage as nd
@@ -75,6 +76,10 @@ if __name__ == '__main__':
     # 厄介者の変身先6体＋神様2人（横長のシートに4列×2段、白い背景）: python3 -I tools/sheet_slice.py imps <シート> <出力先>
     if sys.argv[1] == 'imps':
         run(sys.argv[2], 2, 4, ['imp-mini', 'imp-king', 'imp-tsumuji', 'imp-nadare', 'imp-tabi', 'imp-baramaki', 'god-fuku', 'god-tennyo'], (300, 300), 244, 10, 'sq', sys.argv[3])
+        sys.exit()
+    # 目的地へ飛ぶカード3枚（横長のシートに1段×3列）: python3 -I tools/sheet_slice.py jump-cards <シート> <出力先>
+    if sys.argv[1] == 'jump-cards':
+        run(sys.argv[2], 1, 3, ['card-oroshi', 'card-kita', 'card-minami'], (297, 420), 238, 3, 'card', sys.argv[3])
         sys.exit()
     if sys.argv[1] == 'new-cards':
         run(sys.argv[2], 2, 4, NEW_A, (297, 420), 238, 3, 'card', sys.argv[4])
