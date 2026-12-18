@@ -92,6 +92,17 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     x.fillStyle = 'rgba(30,50,0,.16)'; for (let y = 3; y < h; y += 8) x.fillRect(0, y, w, 2);
     x.strokeStyle = 'rgba(110,80,40,.55)'; x.lineWidth = 4; x.strokeRect(0, 0, w, h);   // あぜ道
   });
+  // 平地の絵：Blender で一から作った草地（植毛した草のマット）・田んぼ・砂・波頭（tools/blender/flat_tex.py → models/flat/）。
+  // 草地と田んぼと波頭は上の canvas の絵の中身を差しかえる（貼り方・季節の色はそのまま）。砂は砂浜と湖岸に新しく貼る。読めるまでと ?flat=old は前の絵
+  const FLAT_NEW = new URLSearchParams(location.search).get('flat') !== 'old';
+  const flatImg = (file, fn) => { if (FLAT_NEW) new THREE.ImageLoader().load(new URL('./models/flat/' + file, import.meta.url).href, fn, undefined, e => console.warn('平地の絵が読めなかった（前の絵のまま）', file, e)); };
+  const swapImg = (tex, file) => flatImg(file, img => { tex.dispose(); tex.image = img; tex.needsUpdate = true; });   // 大きさがかわるので GPU の絵は作り直す
+  swapImg(grassTex, 'grass.png'); swapImg(stripeTex, 'paddy.png');
+  const withSand = (...mats) => flatImg('sand.png', img => {   // 砂の絵：盤で 2 単位に 1 枚（陸と湖岸の面の UV はワールドの x・-z）
+    const t = new THREE.Texture(img); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(.5, .5);
+    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true;
+    mats.forEach(m => { m.map = t; m.needsUpdate = true; });
+  });
   const blobTex = canvasTex(64, 64, (x, w) => {
     const g = x.createRadialGradient(w / 2, w / 2, 2, w / 2, w / 2, w / 2); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
     x.fillStyle = g; x.fillRect(0, 0, w, w);
@@ -357,6 +368,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     seed = 17; x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineCap = 'round';
     for (let i = 0; i < 70; i++) { const cx = rand() * w, cy = rand() * h, r = 4 + rand() * 7; x.lineWidth = 1.2 + rand(); x.beginPath(); x.arc(cx, cy, r, Math.PI * 1.15, Math.PI * 1.85); x.stroke(); }
   }, [TW / 9, TD / 9]);
+  swapImg(waveTex, 'wave.png');
   const waves = new THREE.Mesh(new THREE.PlaneGeometry(TW, TD), new THREE.MeshBasicMaterial({ map: waveTex, transparent: true, opacity: .2, depthWrite: false }));
   waves.rotation.x = -Math.PI / 2; waves.position.set(TCX, .045, TCZ); scene.add(waves);
   const beachMat = flat('#e9d6a3');
@@ -539,6 +551,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), mat); m.rotation.x = -Math.PI / 2; m.position.y = y; m.receiveShadow = true; scene.add(m); return m;
   };
   const lakeMat = waterize(new THREE.MeshPhongMaterial({ color: '#3f9fd6', shininess: 90, specular: '#d6f0ff' }), .07), lakeShore = lam('#e3d29c');
+  withSand(beachMat, lakeShore);
   lakePolys.forEach((pts, k) => {
     const p = jitter(pts, .12, 40 + k);
     flatShape(offsetPoly(p, .25), LAND + .008, lakeShore);
