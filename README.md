@@ -22,22 +22,24 @@ S=2.6 python3 tools/buildmap.py      # places/*.json と terrain.json → map.js
 
 ## 音
 
-BGM・ジングルの楽譜は `audio.js` の先頭に文字で書いてある（効果音の楽譜は `tools/audio_build.mjs`）。
-これを MIDI にして、GarageBand（Logic）の楽器の音と、Apple の GM 音源で音のファイル（`audio/`）に書き出す。
-ゲームは音のファイルを鳴らし、無い音・読めない音は Web Audio の合成音で鳴らす。
+BGM・ジングル・効果音は `tools/sound/` の Python で作って、音のファイル（`audio/`）に書き出す。楽譜は `tools/sound/songs/`（書き方は `tools/sound/score.py` の先頭）。
+楽器は Logic・GarageBand の録音（ピアノ・弦・木管・金管・生ドラムなど。楽器の定義ファイル .exs を自分で読む）と、Apple の GM 音源。
+パートごとに EQ・左右・残響をかけて混ぜ、全体を仕上げて（BGM -16・ジングル -14 LUFS、ピーク -1.5 dBTP）AAC にする。
+BGM は前奏を1回鳴らしたあと、本編がくり返す（`audio/manifest.json` の `loopStart`）。ジングルは `duck` 秒まで BGM を小さくする。
+ゲームは音のファイルを鳴らし、無い音・読めない音は `audio.js` の楽譜から Web Audio の合成音で鳴らす（前の版の旋律）。
 
 ```bash
-node tools/audio_build.mjs                  # 全部つくる（Mac が要る。swiftc・afconvert・GarageBand の音源を使う）
-node tools/audio_build.mjs title spring     # 曲名・効果音名を選ぶ
-node tools/audio_build.mjs --stems title    # 楽器ごとの音の大きさ（バランス確認）
+python3 tools/sound/build.py                 # 全部つくる（Mac が要る。afconvert・swiftc・Logic / GarageBand の音源。Python は numpy・scipy）
+python3 tools/sound/build.py spring coin     # 名前を選ぶ（BGM とジングルの両方にある storm は、ジングルを jingle/storm と書く）
+python3 tools/sound/build.py --wav spring    # 確かめ用に WAV だけ（audio/ は書きかえない）
+python3 tools/sound/check.py --notes spring  # 楽譜の検査（和音とぶつかる長い音・音域・録音がなくて鳴らない音）
 ```
 
-`audio/midi/*.mid` は GarageBand で開ける（楽器を替えて書き出し直せる）。`tools/audition.html` はブラウザで聴くための一覧。
-音づくりのうち、楽器の割り当ては `tools/audio_build.mjs` の `DEFAULT`・`STYLE`、ドラムは `KITS`・`SONG_KIT`。
-サイコロの音は Logic の効果音素材「Small Wood Sticks」から1打ずつ切り出して使う（`CLACK`。素材そのものは入れていない）。
+`audio/midi/*.mid` は GarageBand で開ける（パートごとのトラック）。`tools/audition.html` は試聴の一覧（作業フォルダで `python3 -m http.server 8931 --bind 127.0.0.1` を動かして開く。作り直す前の音ともくらべられる）。
+効果音（`tools/sound/songs/sfx.py`）は、Logic の効果音素材（Small Wood Sticks・Droplets・The Bell Tree）からの切り出しと、楽器の音と、金属・紙・風の合成を重ねて作る（素材そのものは入れていない）。
 
 乗り物の曲は、本家のように急行の組（のと急行・かが特急・白山号＝`express`）と上の組（金箔ライナー・九谷流星号＝`liner`）の2曲で、カードで走るあいだだけ鳴る。
-船の航路のマスの上では `sea`（3拍子）が何より先に鳴る。切りかえは `game.js` の `fieldMusic`・`RIDE_BGM`。
+船の航路のマスの上では `sea`（8分の6拍子）が何より先に鳴る。切りかえは `game.js` の `fieldMusic`・`RIDE_BGM`。
 
 ## 使っているもの
 
