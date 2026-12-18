@@ -1732,6 +1732,34 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   const look = k => IMP_LOOK[k] || IMP_LOOK.normal;
   const IMP = { ...makeImp(), owner: -1, want: -1, kind: 'normal', anim: null, face: '', pos: new THREE.Vector3(), scale: 1, storm: 0, tint: new THREE.Color(1, 1, 1) };
   IMP.g.visible = false; scene.add(IMP.g);
+  // Blender で一から作ったふぶき小僧（tools/blender/fubuki_mini.py → models/fubuki/fubuki_mini.glb）に中身を差しかえる。
+  // 胴・頭・腕の入れ物（動かす軸）はそのまま使い、軸の位置だけ模型に合わせる。顔は今の表情の絵を、頭のまん中からの向きで貼る。?fubuki=old で前の模型
+  if (new URLSearchParams(location.search).get('fubuki') !== 'old') new GLTFLoader().loadAsync(new URL('./models/fubuki/fubuki_mini.glb', import.meta.url).href).then(gltf => {
+    const src = {}; gltf.scene.traverse(o => { if (o.isMesh) src[o.name] = o; });
+    if (!src.SM_Body_Cloth || !src.SM_Head_Face) throw new Error('部品が足りない');
+    const part = { Body: IMP.body, Head: IMP.head, ArmL: IMP.armL, ArmR: IMP.armR };
+    const cloth = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const straw = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    Object.values(part).forEach(g => g.children.forEach(o => { if (o.isMesh && o !== IMP.ball) o.visible = false; }));
+    for (const [name, o] of Object.entries(src)) {
+      const [, p, kind] = name.match(/^SM_([A-Za-z]+)_([A-Za-z]+)/) || [];
+      if (!part[p]) continue;
+      if (p !== 'Body') part[p].position.copy(o.position);
+      if (kind === 'Face') {
+        const c = new THREE.Vector3(...o.userData.center), pos = o.geometry.attributes.position, uv = new Float32Array(pos.count * 2);
+        for (let k = 0; k < pos.count; k++) {
+          const x = pos.getX(k) - c.x, y = pos.getY(k) - c.y, z = pos.getZ(k) - c.z;
+          uv[k * 2] = (Math.atan2(x, z) + .85) / 1.7; uv[k * 2 + 1] = (Math.atan2(y, Math.hypot(x, z)) + .75) / 1.5;
+        }
+        o.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      }
+      const m = new THREE.Mesh(o.geometry, kind === 'Face' ? IMP.faceMat : kind === 'Straw' ? straw : cloth);
+      m.castShadow = kind !== 'Face'; part[p].add(m);
+    }
+    if (src.SM_ArmR_Cloth?.userData.hand) IMP.ball.position.set(...src.SM_ArmR_Cloth.userData.hand);
+    straw.color.copy(IMP.tint); IMP.straw = straw;   // 姿ごとのわらの色はこちらに掛ける
+    window.__fubuki = true;
+  }).catch(e => console.warn('ふぶき小僧の模型が読めなかった（前の模型のまま）', e));
   // 浮かんでいる足もとの影
   const impShadow = new THREE.Mesh(new THREE.PlaneGeometry(.7, .7), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, opacity: .35, depthWrite: false }));
   impShadow.rotation.x = -Math.PI / 2; impShadow.visible = false; scene.add(impShadow);
@@ -2111,6 +2139,6 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     setPlayers, placeToken, runPath, setVehicle, setCurrent, setImp, setDrops, impAct, focusImp, setDest, setCandidates, clearCandidates, fx, setSeason, setQuality,
     quality: () => qName, focusNode, track, fitNodes, fitAll, zoom, layoutSquares, setStation, setBuyMark,
     tokenNode: i => tokens[i]?.node,
-    _debug: { cam, camera, tokens, W, LAND, renderer, scene, labels, LMK, season: () => season },
+    _debug: { cam, camera, tokens, W, LAND, renderer, scene, labels, LMK, IMP, season: () => season },
   });
 }
