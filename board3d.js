@@ -708,19 +708,21 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   {  // 川：点をなめらかな曲線でつなぎ、川岸の砂と水面の帯にする
     const curve = new THREE.CatmullRomCurve3(TERRAIN.river.map(([gx, gy]) => { const [x, z] = W(gx, gy); return new THREE.Vector3(x, 0, z); }), false, 'centripetal');
     const ribbon = (wid0, wid1, y, mat) => {
-      const N = 160, pos = [], idx = [];
+      const N = 160, pos = [], uv = [], idx = [];
       let n = 0;
       for (let k = 0; k <= N; k++) {
         const u = k / N, p = curve.getPoint(u), t = curve.getTangent(u), w = (wid0 + (wid1 - wid0) * u) / 2;
         if (fAt(fIshi, p.x / CELL + CX, p.z / CELL + CZ) < .45) continue;   // 海に出たところで終わり
         pos.push(p.x - t.z * w, y, p.z + t.x * w, p.x + t.z * w, y, p.z - t.x * w);
+        uv.push(p.x - t.z * w, -(p.z + t.x * w), p.x + t.z * w, -(p.z - t.x * w));   // 湖岸と同じくワールドの x・-z（砂の絵を貼る）
         if (n) idx.push(n * 2 - 2, n * 2, n * 2 - 1, n * 2 - 1, n * 2, n * 2 + 1);
         n++;
       }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
       const m = new THREE.Mesh(g, mat); m.receiveShadow = true; scene.add(m); return m;
     };
-    ribbon(.55, 1.15, LAND + .008, lam('#ddcf98', { side: THREE.DoubleSide }));
+    const riverShore = lam('#ddcf98', { side: THREE.DoubleSide }); withSand(riverShore);   // 川岸にも砂の絵
+    ribbon(.55, 1.15, LAND + .008, riverShore);
     ribbon(.3, .8, LAND + .014, waterize(new THREE.MeshPhongMaterial({ color: '#3f9fd6', shininess: 90, specular: '#d6f0ff', side: THREE.DoubleSide }), .06));
   }
   // 県境（白い点線。山の上もなぞる）
