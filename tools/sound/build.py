@@ -11,6 +11,7 @@
 """
 import os
 import sys
+import hashlib
 import json
 import math
 import time
@@ -357,11 +358,20 @@ document.getElementById('stop').onclick = stop; vol.oninput = () => gain && (gai
     open(os.path.join(ROOT, 'tools', 'audition.html'), 'w').write(html)
 
 
+def stamp(man):
+    """どのファイルにも中身の印（v）を付ける。ゲームは ?v= を付けて読むので、作り直したファイルを前のものとまちがえない"""
+    for kind in man.values():
+        for e in kind.values():
+            f = os.path.join(ROOT, e['file'])
+            if os.path.exists(f):
+                e['v'] = hashlib.md5(open(f, 'rb').read()).hexdigest()[:8]
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     wav_only = '--wav' in sys.argv
     names = all_names()
-    todo = args or list(names)
+    todo = [] if '--stamp' in sys.argv else args or list(names)   # --stamp：作り直さずに、一覧の印だけ付けなおす
     man_path = os.path.join(OUT, 'manifest.json')
     man = json.load(open(man_path)) if os.path.exists(man_path) else {}
     for n in todo:
@@ -379,6 +389,7 @@ def main():
         if not wav_only:
             man.setdefault(kind, {})[out] = r['entry']
     if not wav_only:
+        stamp(man)
         json.dump(man, open(man_path, 'w'), ensure_ascii=False, indent=1)
         open(man_path, 'a').write('\n')
         write_audition(man)

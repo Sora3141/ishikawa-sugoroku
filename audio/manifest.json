@@ -4,146 +4,172 @@
    "file": "audio/bgm/title.m4a",
    "sec": 63.529,
    "loop": true,
-   "loopStart": 7.0588
+   "loopStart": 7.0588,
+   "v": "917b6e25"
   },
   "spring": {
    "file": "audio/bgm/spring.m4a",
    "sec": 94.286,
    "loop": true,
-   "loopStart": 8.5714
+   "loopStart": 8.5714,
+   "v": "4695da65"
   },
   "summer": {
    "file": "audio/bgm/summer.m4a",
    "sec": 90.435,
    "loop": true,
-   "loopStart": 6.9565
+   "loopStart": 6.9565,
+   "v": "f9bcb9f9"
   },
   "autumn": {
    "file": "audio/bgm/autumn.m4a",
    "sec": 109.565,
    "loop": true,
-   "loopStart": 5.2174
+   "loopStart": 5.2174,
+   "v": "9675c995"
   },
   "winter": {
    "file": "audio/bgm/winter.m4a",
    "sec": 93.103,
    "loop": true,
-   "loopStart": 6.2069
+   "loopStart": 6.2069,
+   "v": "e1693fab"
   },
   "imp": {
    "file": "audio/bgm/imp.m4a",
    "sec": 83.81,
    "loop": true,
-   "loopStart": 7.619
+   "loopStart": 7.619,
+   "v": "93955b10"
   },
   "storm": {
    "file": "audio/bgm/storm.m4a",
    "sec": 82.105,
    "loop": true,
-   "loopStart": 6.3158
+   "loopStart": 6.3158,
+   "v": "af2c4614"
   },
   "roulette": {
    "file": "audio/bgm/roulette.m4a",
    "sec": 41.429,
    "loop": true,
-   "loopStart": 1.4286
+   "loopStart": 1.4286,
+   "v": "7b5851f7"
   },
   "kessan": {
    "file": "audio/bgm/kessan.m4a",
    "sec": 98.571,
    "loop": true,
-   "loopStart": 4.2857
+   "loopStart": 4.2857,
+   "v": "0e65d118"
   },
   "final": {
    "file": "audio/bgm/final.m4a",
    "sec": 114.0,
    "loop": true,
-   "loopStart": 6.0
+   "loopStart": 6.0,
+   "v": "c51e85a7"
   },
   "express": {
    "file": "audio/bgm/express.m4a",
    "sec": 82.105,
    "loop": true,
-   "loopStart": 6.3158
+   "loopStart": 6.3158,
+   "v": "de78a5c9"
   },
   "liner": {
    "file": "audio/bgm/liner.m4a",
    "sec": 74.286,
    "loop": true,
-   "loopStart": 5.7143
+   "loopStart": 5.7143,
+   "v": "6358fdfc"
   },
   "sea": {
    "file": "audio/bgm/sea.m4a",
    "sec": 70.345,
    "loop": true,
-   "loopStart": 4.1379
+   "loopStart": 4.1379,
+   "v": "bc1cdb64"
   }
  },
  "jingle": {
   "opening": {
    "file": "audio/jingle/opening.m4a",
    "sec": 6.16,
-   "duck": 5.239
+   "duck": 5.239,
+   "v": "5513b6c1"
   },
   "dest": {
    "file": "audio/jingle/dest.m4a",
    "sec": 6.066,
-   "duck": 5.241
+   "duck": 5.241,
+   "v": "4f6c8c60"
   },
   "goal": {
    "file": "audio/jingle/goal.m4a",
    "sec": 6.707,
-   "duck": 5.912
+   "duck": 5.912,
+   "v": "78f8cb80"
   },
   "plus": {
    "file": "audio/jingle/plus.m4a",
    "sec": 3.725,
-   "duck": 3.217
+   "duck": 3.217,
+   "v": "22561615"
   },
   "minus": {
    "file": "audio/jingle/minus.m4a",
    "sec": 3.72,
-   "duck": 3.322
+   "duck": 3.322,
+   "v": "ef80a8d7"
   },
   "lucky": {
    "file": "audio/jingle/lucky.m4a",
    "sec": 3.832,
-   "duck": 3.24
+   "duck": 3.24,
+   "v": "3ce0d896"
   },
   "miss": {
    "file": "audio/jingle/miss.m4a",
    "sec": 3.103,
-   "duck": 2.718
+   "duck": 2.718,
+   "v": "fe62b820"
   },
   "mono": {
    "file": "audio/jingle/mono.m4a",
    "sec": 4.317,
-   "duck": 3.397
+   "duck": 3.397,
+   "v": "9319f07e"
   },
   "impAppear": {
    "file": "audio/jingle/impAppear.m4a",
    "sec": 4.531,
-   "duck": 3.703
+   "duck": 3.703,
+   "v": "bf3bd672"
   },
   "storm": {
    "file": "audio/jingle/storm.m4a",
    "sec": 5.238,
-   "duck": 4.327
+   "duck": 4.327,
+   "v": "8968251a"
   },
   "newyear": {
    "file": "audio/jingle/newyear.m4a",
    "sec": 5.29,
-   "duck": 4.416
+   "duck": 4.416,
+   "v": "a522d2ee"
   },
   "event": {
    "file": "audio/jingle/event.m4a",
    "sec": 2.934,
-   "duck": 2.633
+   "duck": 2.633,
+   "v": "dae3b66a"
   },
   "win": {
    "file": "audio/jingle/win.m4a",
    "sec": 10.184,
-   "duck": 9.119
+   "duck": 9.119,
+   "v": "0772eb81"
   }
  },
  "sfx": {
@@ -153,7 +179,8 @@
    "rate": [
     0.96,
     1.06
-   ]
+   ],
+   "v": "03d91878"
   },
   "tick": {
    "file": "audio/sfx/tick.m4a",
@@ -161,7 +188,8 @@
    "rate": [
     0.95,
     1.08
-   ]
+   ],
+   "v": "6337dbe4"
   },
   "flap": {
    "file": "audio/sfx/flap.m4a",
@@ -169,7 +197,8 @@
    "rate": [
     0.94,
     1.06
-   ]
+   ],
+   "v": "98821acf"
   },
   "dice": {
    "file": "audio/sfx/dice.m4a",
@@ -184,11 +213,13 @@
     "dice4",
     "dice5",
     "dice6"
-   ]
+   ],
+   "v": "e3670df7"
   },
   "diceStop": {
    "file": "audio/sfx/diceStop.m4a",
-   "sec": 2.0
+   "sec": 2.0,
+   "v": "35ae4b3c"
   },
   "step": {
    "file": "audio/sfx/step.m4a",
@@ -196,7 +227,8 @@
    "rate": [
     0.95,
     1.05
-   ]
+   ],
+   "v": "10e80361"
   },
   "roll": {
    "file": "audio/sfx/roll.m4a",
@@ -204,31 +236,38 @@
    "rate": [
     0.92,
     1.1
-   ]
+   ],
+   "v": "8433dfce"
   },
   "cymbal": {
    "file": "audio/sfx/cymbal.m4a",
-   "sec": 2.74
+   "sec": 2.74,
+   "v": "aee7385d"
   },
   "coin": {
    "file": "audio/sfx/coin.m4a",
-   "sec": 1.8
+   "sec": 1.8,
+   "v": "5f9897a6"
   },
   "lose": {
    "file": "audio/sfx/lose.m4a",
-   "sec": 1.7
+   "sec": 1.7,
+   "v": "e8fbd0d6"
   },
   "card": {
    "file": "audio/sfx/card.m4a",
-   "sec": 1.5
+   "sec": 1.5,
+   "v": "f98e8d0a"
   },
   "buy": {
    "file": "audio/sfx/buy.m4a",
-   "sec": 1.566
+   "sec": 1.566,
+   "v": "ae0559d4"
   },
   "start": {
    "file": "audio/sfx/start.m4a",
-   "sec": 1.999
+   "sec": 1.999,
+   "v": "b9318502"
   },
   "dice2": {
    "file": "audio/sfx/dice2.m4a",
@@ -236,7 +275,8 @@
    "rate": [
     0.94,
     1.08
-   ]
+   ],
+   "v": "90c5d370"
   },
   "dice3": {
    "file": "audio/sfx/dice3.m4a",
@@ -244,7 +284,8 @@
    "rate": [
     0.94,
     1.08
-   ]
+   ],
+   "v": "5045bf90"
   },
   "dice4": {
    "file": "audio/sfx/dice4.m4a",
@@ -252,7 +293,8 @@
    "rate": [
     0.94,
     1.08
-   ]
+   ],
+   "v": "800f76ed"
   },
   "dice5": {
    "file": "audio/sfx/dice5.m4a",
@@ -260,7 +302,8 @@
    "rate": [
     0.94,
     1.08
-   ]
+   ],
+   "v": "9d156902"
   },
   "dice6": {
    "file": "audio/sfx/dice6.m4a",
@@ -268,19 +311,23 @@
    "rate": [
     0.94,
     1.08
-   ]
+   ],
+   "v": "9d9a9cab"
   },
   "snow": {
    "file": "audio/sfx/snow.m4a",
-   "sec": 1.682
+   "sec": 1.682,
+   "v": "549931ef"
   },
   "wind": {
    "file": "audio/sfx/wind.m4a",
-   "sec": 2.2
+   "sec": 2.2,
+   "v": "6896413e"
   },
   "whoosh": {
    "file": "audio/sfx/whoosh.m4a",
-   "sec": 0.55
+   "sec": 0.55,
+   "v": "5af57273"
   },
   "pop": {
    "file": "audio/sfx/pop.m4a",
@@ -288,7 +335,8 @@
    "rate": [
     0.95,
     1.06
-   ]
+   ],
+   "v": "af9c44d0"
   }
  }
 }

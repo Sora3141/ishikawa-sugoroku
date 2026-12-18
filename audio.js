@@ -202,6 +202,16 @@ export function createAudio(store) {
   const BASE = new URL('./audio/', import.meta.url);
   let man;
   const bufs = {}, loading = {};   // 'bgm/title' → AudioBuffer | 'loading' | 'fail'（loading は読み込みの Promise）
+  // 曲は長い（1曲1〜2分。ほどくと1曲40MBほど）ので、ほどいたものは新しい2曲ぶんだけ持つ。ほかは要るときに読みなおす（スマホのメモリ）
+  const bgmKept = [];
+  function keepBgm(name) {
+    const i = bgmKept.indexOf(name); if (i >= 0) bgmKept.splice(i, 1);
+    bgmKept.unshift(name);
+    for (const n of bgmKept.splice(2)) {
+      if (n === want || n === cur?.name) bgmKept.push(n);
+      else { delete bufs['bgm/' + n]; delete loading['bgm/' + n]; }
+    }
+  }
   const song = (table, name) => (compiled[(table === JINGLES ? 'j:' : '') + name] ??= compile(table[name]));
   const ready = () => ctx && ctx.state === 'running' && conf.on;
 
@@ -221,13 +231,13 @@ export function createAudio(store) {
   }
   // ---- 音のファイル ----
   function loadManifest() {
-    fetch(new URL('manifest.json', BASE)).then(r => r.ok ? r.json() : null).catch(() => null).then(async m => {
+    fetch(new URL('manifest.json', BASE), { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null).then(async m => {
       man = m && typeof m === 'object' ? m : null;
       if (ctx && ctx.state === 'running') sync();
       if (!man) return;
-      // 小さい音（効果音・ジングル）から先に、曲は鳴らしたい順に、1つずつ読んでおく
-      const order = [...Object.keys(man.sfx || {}).map(n => ['sfx', n]), ...Object.keys(man.jingle || {}).map(n => ['jingle', n]),
-        ...[want, 'title', 'spring', 'express', 'roulette', 'summer', 'autumn', 'winter', 'liner', 'sea', 'imp', 'storm', 'kessan', 'final'].filter(n => n && man.bgm?.[n]).map(n => ['bgm', n])];
+      // いま鳴らしたい曲と、効果音・ジングル（小さい）を1つずつ読んでおく。ほかの曲は鳴らすときに読む
+      const order = [...[want].filter(n => n && man.bgm?.[n]).map(n => ['bgm', n]),
+        ...Object.keys(man.sfx || {}).map(n => ['sfx', n]), ...Object.keys(man.jingle || {}).map(n => ['jingle', n])];
       for (const [kind, name] of order) { loadFile(kind, name); await loading[kind + '/' + name]; }
     });
   }
@@ -239,8 +249,9 @@ export function createAudio(store) {
     if (b instanceof AudioBuffer) return b;
     if (b === undefined) {
       bufs[key] = 'loading';
-      loading[key] = fetch(new URL(e.file.replace(/^audio\//, ''), BASE)).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
-        .then(a => ctx.decodeAudioData(a)).then(buf => { bufs[key] = buf; }).catch(() => { bufs[key] = 'fail'; })
+      // ?v= はファイルの中身の印。作り直したファイルを、ブラウザが覚えている前のファイルとまちがえない
+      loading[key] = fetch(new URL(e.file.replace(/^audio\//, '') + (e.v ? '?v=' + e.v : ''), BASE)).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+        .then(a => ctx.decodeAudioData(a)).then(buf => { bufs[key] = buf; if (kind === 'bgm') keepBgm(name); }).catch(() => { bufs[key] = 'fail'; })
         .then(() => { if (kind === 'bgm' && want === name && cur?.name !== name && ctx.state === 'running') sync(); });
     }
     return null;
@@ -332,6 +343,7 @@ export function createAudio(store) {
       const b = loadFile('bgm', name);
       if (!b && bufs['bgm/' + name] !== 'fail') return;   // 読み込み中。読み終わったら鳴らす
       if (b) {   // 音のファイルを輪にして鳴らす（前奏は1回だけ。loopStart から終わりまでがぴったり1周ぶん）
+        keepBgm(name);
         g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(1, t + .4); g.connect(bgmBus);
         const src = ctx.createBufferSource(); src.buffer = b; src.loop = true; src.loopStart = Math.min(e.loopStart || 0, b.duration - .1); src.loopEnd = b.duration; src.connect(g); src.start(t);
         cur = { name, g, src, file: true };
