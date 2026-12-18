@@ -427,23 +427,27 @@ export function applyModels(board) {
       const st = nodes.find(n => n.name === '狼煙'), [sx, sz] = st ? W(st.gx, st.gy) : [lh.position.x, lh.position.z + 1];
       hideOld(lh); add('rokkozaki', lh.position, Math.atan2(sx - lh.position.x, sz - lh.position.z)); done.push('rokkozaki');
     } else console.warn('今の灯台が見つからない');
-    // 千枚田：今の田の並びから、扇のかなめと下りの向き（海）と高さを割り出す
+    // 千枚田：扇のかなめと海の向きは LMK.senmaida（board3d.js で起伏の前に決める）。縦は斜面に合わせて ky 倍
     const isBox = (o, w, h, d) => { const p = o?.geometry?.parameters; return o?.isInstancedMesh && p && Math.abs(p.width - w) < 1e-6 && Math.abs(p.height - h) < 1e-6 && Math.abs(p.depth - d) < 1e-6; };
     const ti = scene.children.findIndex((o, i) => isBox(o, 1, .012, .19) && isBox(scene.children[i - 1], 1, 1, .25));
     let tops = null, banks = null;
     if (ti > 0 && LMK.senmaida) {
       tops = scene.children[ti]; banks = scene.children[ti - 1];
-      const M = new THREE.Matrix4(), P = new THREE.Vector3(), ps = [];
-      for (let i = 0; i < tops.count; i++) { tops.getMatrixAt(i, M); P.setFromMatrixPosition(M); ps.push(P.clone()); }
-      const ys = ps.map(p => p.y), y0 = Math.min(...ys), y1 = Math.max(...ys), lo = new THREE.Vector3(), hi = new THREE.Vector3();
-      let wl = 0, wh = 0;
-      ps.forEach(p => { const t = (p.y - y0) / (y1 - y0 || 1); lo.addScaledVector(p, 1 - t); wl += 1 - t; hi.addScaledVector(p, t); wh += t; });
-      lo.divideScalar(wl); hi.divideScalar(wh);
-      const dir = new THREE.Vector3(lo.x - hi.x, 0, lo.z - hi.z).normalize();
-      const [ax, az] = W(...LMK.senmaida.at);
-      const pos = new THREE.Vector3(ax, y0 - .004, az).addScaledVector(dir, -.55 * 1.6);
+      const S = LMK.senmaida, [ax, az] = W(S.cx, S.cy);
+      let pos, rot = Math.atan2(Math.cos(S.th), Math.sin(S.th));
+      if (S.slope) pos = new THREE.Vector3(ax, LAND + .02, az);   // 斜面：いちばん下の段を平地の高さに、かなめを扇の中心に
+      else {   // 平らな場所（?senmaida=old）：前と同じく、今の田の並びから下りの向きと高さを割り出す
+        const M = new THREE.Matrix4(), P = new THREE.Vector3(), ps = [];
+        for (let i = 0; i < tops.count; i++) { tops.getMatrixAt(i, M); P.setFromMatrixPosition(M); ps.push(P.clone()); }
+        const ys = ps.map(p => p.y), y0 = Math.min(...ys), y1 = Math.max(...ys), lo = new THREE.Vector3(), hi = new THREE.Vector3();
+        let wl = 0, wh = 0;
+        ps.forEach(p => { const t = (p.y - y0) / (y1 - y0 || 1); lo.addScaledVector(p, 1 - t); wl += 1 - t; hi.addScaledVector(p, t); wh += t; });
+        lo.divideScalar(wl); hi.divideScalar(wh);
+        const dir = new THREE.Vector3(lo.x - hi.x, 0, lo.z - hi.z).normalize(), [bx, bz] = W(...S.at);
+        pos = new THREE.Vector3(bx, y0 - .004, bz).addScaledVector(dir, -.55 * 1.6); rot = Math.atan2(dir.x, dir.z);
+      }
       tops.visible = banks.visible = false;
-      add('senmaida', pos, Math.atan2(dir.x, dir.z)); done.push('senmaida');
+      add('senmaida', pos, rot).scale.y = S.ky || 1; done.push('senmaida');
     } else console.warn('今の千枚田が見つからない');
     // 季節：雪・もみじ・千枚田の色
     const LEAF = { 春: '#a7cf72', 夏: '#4e8a3c', 秋: '#cf4a2a', 冬: '#7d6a58' }, c = new THREE.Color();

@@ -231,6 +231,51 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   const low = nodes.map(n => !!n.sea && !onLand(n.gx, n.gy) && adj[n.id].every(v => nodes[v].sea));
   const onAny = (x, y) => fAt(fLand, x, y) > .5;     // 隣の県もふくむ
 
+  // ---------- 置き場所の判定（マス・線路・家・山をよける） ----------
+  const nodeAt = new Map(nodes.map(n => [n.gx + ',' + n.gy, n.id]));
+  function busy(x, y, r = .15) {   // r：置くものの半径（マス）
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const id = nodeAt.get((Math.round(x) + dx) + ',' + (Math.round(y) + dy)); if (id === undefined) continue;
+      const n = nodes[id];
+      if (Math.max(Math.abs(n.gx - x), Math.abs(n.gy - y)) < r + (n.type === 'st' ? .38 : .3)) return true;
+      for (const v of adj[id]) if (segDist(x, y, n.gx, n.gy, nodes[v].gx, nodes[v].gy) < r + .17) return true;
+    }
+    return false;
+  }
+  const placed = new Map();   // 家・田んぼ・木などを置いた場所（1マスごとのバケツ）
+  const crowded = (x, y, r) => {
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const [px, py, pr] of placed.get((Math.floor(x) + dx) + ',' + (Math.floor(y) + dy)) || []) if (Math.hypot(px - x, py - y) < r + pr) return true;
+    return false;
+  };
+  const mark = (x, y, r) => { const k = Math.floor(x) + ',' + Math.floor(y); placed.has(k) ? placed.get(k).push([x, y, r]) : placed.set(k, [[x, y, r]]); };
+  const free = (x, y, r) => onLand(x, y) && !busy(x, y, r) && !crowded(x, y, r) && fAt(fWater, x, y) < .2;   // 湖・川のまわりもよける
+  const blobs = [];   // 足もとの影 [x, z, 半径]
+  // 駅舎の建つ側（駅舎の陰になるところには名所を置かない）
+  const hallDir = n => { const id = STATION_IDS.find(i => nodes[i] === n), has = d => adj[id].some(v => nodes[v].gx - n.gx === d[0] && nodes[v].gy - n.gy === d[1]);
+    return [[0, -1], [1, 0], [-1, 0]].find(d => !has(d)) || [-.7, -.7]; };
+  const behind = (x, y, n) => { const [hx, hy] = hallDir(n), dx = x - n.gx, dy = y - n.gy, l = Math.hypot(dx, dy) || 1; return (dx * hx + dy * hy) / l / Math.hypot(hx, hy) > .6 ? 3 : 0; };
+  STATION_IDS.forEach(id => { const n = nodes[id]; if (hallDir(n)[0] === -.7) mark(n.gx - .41, n.gy - .41, .3); });   // 角に建つ駅舎の場所（家を建てない）
+
+  // 名所の場所を先にとっておく（家や木を建てない）。score が大きいところを選ぶ
+  const spotNear = (name, rad, dists, score, test = (x, y) => onLand(x, y) && heightAt(x, y) < .15) => {
+    const id = STATION_IDS.find(i => nodes[i].name === name); if (id === undefined) return null;
+    const n = nodes[id]; let best = null, bd = -Infinity;
+    for (let a = 0; a < 32; a++) for (const r of dists) {
+      const gx = n.gx + Math.cos(a / 32 * Math.PI * 2) * r, gy = n.gy + Math.sin(a / 32 * Math.PI * 2) * r;
+      if (busy(gx, gy, rad) || crowded(gx, gy, rad) || !test(gx, gy)) continue;
+      const sc = score(gx, gy, r, n); if (sc > bd) { bd = sc; best = [gx, gy]; }
+    }
+    if (best) mark(...best, rad);
+    return best && { at: best, st: n };
+  };
+  // 白米千枚田は場所を先に決める（扇のかなめから海へ下る斜面を起伏に足すため）。th は海の向き、(cx, cy) は扇のかなめ（at から山側へ .55 マス）
+  const SEN = spotNear('千枚田', .6, [1, 1.3, 1.7, 2.1], (x, y, r, n) => -behind(x, y, n), onLand);
+  if (SEN) {
+    const [gx, gy] = SEN.at; let bv = 9; SEN.th = 0;
+    for (let a = 0; a < 24; a++) { const t = a / 24 * Math.PI * 2, v = fAt(fInland, gx + Math.cos(t) * 1.6, gy + Math.sin(t) * 1.6); if (v < bv) { bv = v; SEN.th = t; } }
+    SEN.cx = gx - Math.cos(SEN.th) * .55; SEN.cy = gy - Math.sin(SEN.th) * .55;
+  }
+
   // ---------- 起伏（山・丘・隣の県の山地。線路・駅・湖・川・海岸のまわりは平らにする） ----------
   const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
   const vnoise = (x, y) => {
@@ -272,6 +317,30 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   };
   const sat = x => 4.4 * (1 - Math.exp(-x / 4.4));                      // 重なると頭打ちになって、なだらかな山なみになる
   const HAKU_H = 4.8;                                                      // 白山の高さ（ほかの山より頭ひとつ高い）
+  // 千枚田の斜面（ワールドの単位の高さ）。段は扇のかなめを中心にした輪なので、斜面も同じ輪（等高線）にして、段の内側のふちを通る坂にする。
+  // かなめのすぐうしろが頂で、山側（盤では手前）へゆるく下る森。段の形は Blender の模型（tools/blender/landmarks_mini.py の senmaida）と同じ数：
+  // 段 t の内側の半径 R0 + t·DR、高さ KY·H·(1 − t/8)。?senmaida=old で前の平らな場所
+  const SEN_NEW = new URLSearchParams(location.search).get('senmaida') !== 'old';
+  const TANADA = { R0: .34, DR: .152, H: .32, KY: 1.9, BACK: 4 };
+  if (SEN) Object.assign(SEN, { slope: SEN_NEW, ky: SEN_NEW ? TANADA.KY : 1 });
+  const railDist = (x, y) => {   // いちばん近い線路・マスまでの距離（マス。駅は .3 広く）
+    let d = 9;
+    for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
+      const id = nodeAt.get((Math.round(x) + dx) + ',' + (Math.round(y) + dy)); if (id === undefined) continue;
+      const n = nodes[id]; d = Math.min(d, Math.hypot(n.gx - x, n.gy - y) - (n.type === 'st' ? .6 : .3));
+      for (const v of adj[id]) d = Math.min(d, segDist(x, y, n.gx, n.gy, nodes[v].gx, nodes[v].gy) - .1);
+    }
+    return d;
+  };
+  const senH = (gx, gy) => {
+    if (!SEN || !SEN_NEW) return 0;
+    const dx = (gx - SEN.cx) * CELL, dy = (gy - SEN.cy) * CELL, c = Math.cos(SEN.th), s = Math.sin(SEN.th);
+    const u = dx * c + dy * s, v = -dx * s + dy * c, r = Math.hypot(u, v), { R0, DR, H, KY, BACK } = TANADA, top = KY * H;
+    const cone = top * Math.min(1, Math.max(0, 1 - (r - R0 - .06) / (8 * DR))) - .05;              // 段の内側のふちを通る坂（少し下げて段の下にかくす）
+    const back = (top + .04) * smooth(.22, -.12, u) * smooth(-BACK, -.3, u)                        // かなめのうしろが頂。そこから山側へゆるく下る森
+      * smooth(2.5, .7, Math.abs(v)) * (1 + .15 * (fbm(gx * .9, gy * .9, 3) - .5));
+    return Math.max(0, cone, back) * smooth(.12, .6, railDist(gx, gy));                                // 線路と駅のそばは平ら
+  };
   const HS = .5, GW = Math.ceil((TX1 - TX0) / HS) + 1, GH = Math.ceil((TY1 - TY0) / HS) + 1;
   const hGrid = new Float32Array(GW * GH);
   const bGrid = new Float32Array(GW * GH), flGrid = new Float32Array(GW * GH);   // 山をのぞいた起伏（丘・隣の県）と、平らにする割合
@@ -305,7 +374,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
       const b = .34 * smooth(.42, .7, fbm(gx * .045 + 3, gy * .045)) * fbm(gx * .22, gy * .22)   // 低い丘
         + nb * smooth(.8, .99, fAt(fFar, gx, gy)) * (.3 + 1.9 * ridge(gx * .08, gy * .08)) * smooth(.3, .55, fbm(gx * .03, gy * .03 + 7));   // 隣の県の山地
       const flatten = (1 - Math.min(1, fAt(fRail, gx, gy) * 1.7)) * (1 - Math.min(1, fAt(fWater, gx, gy) * 1.8)) * smooth(.5, .93, fAt(fInland, gx, gy));
-      hGrid[k] = Math.max(0, (h + b) * flatten); bGrid[k] = b; flGrid[k] = flatten;
+      hGrid[k] = Math.max(0, (h + b) * flatten, senH(gx, gy)); bGrid[k] = b; flGrid[k] = flatten;
     }
   }
   const gridAt = (g, gx, gy) => {
@@ -611,52 +680,15 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     m.position.set(x, isSea ? .07 : LAND + top + .06, z); m.renderOrder = 2; scene.add(m); mapTexts.push(m);
   });
 
-  // ---------- 置き場所の判定（マス・線路・家・山をよける） ----------
-  const nodeAt = new Map(nodes.map(n => [n.gx + ',' + n.gy, n.id]));
-  function busy(x, y, r = .15) {   // r：置くものの半径（マス）
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-      const id = nodeAt.get((Math.round(x) + dx) + ',' + (Math.round(y) + dy)); if (id === undefined) continue;
-      const n = nodes[id];
-      if (Math.max(Math.abs(n.gx - x), Math.abs(n.gy - y)) < r + (n.type === 'st' ? .38 : .3)) return true;
-      for (const v of adj[id]) if (segDist(x, y, n.gx, n.gy, nodes[v].gx, nodes[v].gy) < r + .17) return true;
-    }
-    return false;
-  }
-  const placed = new Map();   // 家・田んぼ・木などを置いた場所（1マスごとのバケツ）
-  const crowded = (x, y, r) => {
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const [px, py, pr] of placed.get((Math.floor(x) + dx) + ',' + (Math.floor(y) + dy)) || []) if (Math.hypot(px - x, py - y) < r + pr) return true;
-    return false;
-  };
-  const mark = (x, y, r) => { const k = Math.floor(x) + ',' + Math.floor(y); placed.has(k) ? placed.get(k).push([x, y, r]) : placed.set(k, [[x, y, r]]); };
-  const free = (x, y, r) => onLand(x, y) && !busy(x, y, r) && !crowded(x, y, r) && fAt(fWater, x, y) < .2;   // 湖・川のまわりもよける
-  const blobs = [];   // 足もとの影 [x, z, 半径]
-
   // ---------- 町並み（駅のまわりに家。大きな駅にはビル。北陸らしく黒い瓦が多い。駅から離れたところにも集落） ----------
   const houses = [], towers = [], kura = [], propCount = {};
   let paintRoofs = () => {};
   props.forEach(q => { propCount[q.st] = (propCount[q.st] || 0) + 1; });
-  // 名所の場所を先にとっておく（家や木を建てない）。score が大きいところを選ぶ
-  const spotNear = (name, rad, dists, score, test = (x, y) => onLand(x, y) && heightAt(x, y) < .15) => {
-    const id = STATION_IDS.find(i => nodes[i].name === name); if (id === undefined) return null;
-    const n = nodes[id]; let best = null, bd = -Infinity;
-    for (let a = 0; a < 32; a++) for (const r of dists) {
-      const gx = n.gx + Math.cos(a / 32 * Math.PI * 2) * r, gy = n.gy + Math.sin(a / 32 * Math.PI * 2) * r;
-      if (busy(gx, gy, rad) || crowded(gx, gy, rad) || !test(gx, gy)) continue;
-      const sc = score(gx, gy, r, n); if (sc > bd) { bd = sc; best = [gx, gy]; }
-    }
-    if (best) mark(...best, rad);
-    return best && { at: best, st: n };
-  };
-  // 駅舎の建つ側（駅舎の陰になるところには名所を置かない）
-  const hallDir = n => { const id = STATION_IDS.find(i => nodes[i] === n), has = d => adj[id].some(v => nodes[v].gx - n.gx === d[0] && nodes[v].gy - n.gy === d[1]);
-    return [[0, -1], [1, 0], [-1, 0]].find(d => !has(d)) || [-.7, -.7]; };
-  const behind = (x, y, n) => { const [hx, hy] = hallDir(n), dx = x - n.gx, dy = y - n.gy, l = Math.hypot(dx, dy) || 1; return (dx * hx + dy * hy) / l / Math.hypot(hx, hy) > .6 ? 3 : 0; };
-  STATION_IDS.forEach(id => { const n = nodes[id]; if (hallDir(n)[0] === -.7) mark(n.gx - .41, n.gy - .41, .3); });   // 角に建つ駅舎の場所（家を建てない）
   const LMK = {
     kanazawa: spotNear('金沢', .6, [1.41, 2, 2.24, 2.83], (x, y, r, n) => (n.gy - y) * 2 - r),                     // 鼓門ともてなしドーム（駅の奥）
     castle: spotNear('香林坊', .55, [1.1, 1.4, 1.8, 2.2], (x, y, r, n) => -Math.abs(n.gy - y) * .5 - r * .6 - behind(x, y, n)),   // 金沢城
     pagoda: spotNear('那谷寺', .32, [.9, 1.1, 1.4], (x, y, r, n) => -r - behind(x, y, n)),                         // 三重塔
-    senmaida: spotNear('千枚田', .6, [1, 1.3, 1.7, 2.1], (x, y, r, n) => -behind(x, y, n), (x, y) => onLand(x, y) && heightAt(x, y) < .5),   // 海ぞいの棚田
+    senmaida: SEN,   // 海へ下る斜面の棚田（場所は起伏の前に決めた）
     mitsuke: spotNear('見附島', .4, [1.4, 1.8, 2.3, 2.9, 3.5, 4.2, 5], (x, y, r) => -r, (x, y) => fAt(fLand, x, y) < .02 && fAt(fInland, x, y) < .35),   // 海に浮かぶ見附島
     wakura: spotNear('和倉温泉', .45, [1, 1.3, 1.6], (x, y, r, n) => -fAt(fInland, x, y) * 3 - behind(x, y, n)),   // 海ぞいの旅館
   };
@@ -1128,17 +1160,14 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     g.scale.setScalar(1.35); blobs.push([g.position.x, g.position.z, .4]);
   }
   if (LMK.senmaida) {   // 白米千枚田：海に向かって段になった小さな田んぼ（あぜは草、田は季節の色）
-    const [gx, gy] = LMK.senmaida.at;
-    let th = 0, bv = 9;
-    for (let a = 0; a < 24; a++) { const t = a / 24 * Math.PI * 2, v = fAt(fInland, gx + Math.cos(t) * 1.6, gy + Math.sin(t) * 1.6); if (v < bv) { bv = v; th = t; } }
-    const cx = gx - Math.cos(th) * .55, cy = gy - Math.sin(th) * .55, base = groundY(gx, gy), list = [];
+    const { at: [gx, gy], th, cx, cy, ky } = LMK.senmaida, base = SEN.slope ? LAND : groundY(gx, gy), list = [];
     seed = 77;
     for (let t = 0; t < 7; t++) {
       const r = .22 + t * .14, span = .75 + t * .05;
       for (let a = th - span; a < th + span;) {
         const st = (.22 + rand() * .2) * .9 / r * .6, ang = a + st / 2, x = cx + Math.cos(ang) * r, y = cy + Math.sin(ang) * r; a += st;
         if (!onLand(x, y)) continue;
-        const g0 = groundY(x, y), top = Math.max(g0 + .02, base + .03 + (6 - t) * .05 + (rand() - .5) * .015);
+        const g0 = groundY(x, y), top = Math.max(g0 + .02, base + .03 + (6 - t) * .05 * ky + (rand() - .5) * .015);
         list.push([x, y, r * st * CELL * .96, top, top - g0 + .06, Math.PI / 2 - ang]);
       }
     }
