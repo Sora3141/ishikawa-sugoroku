@@ -17,11 +17,12 @@ export const RULE = {
   SELL_RATE: 0.5,          // 物件の売値は買値の半額
   CARD_SELL_RATE: 0.5,     // カードの売値
   MONO_MULT: 2,            // 独占で収益2倍
-  // 援助金 =（基本 + 1マスあたり × 前の目的地からの距離）×（1 + 年ごとの伸び ×（年−1））
-  BONUS: { base: 2000, perStep: 120, yearRate: 0.2 },
+  // 援助金 = 基本 ×（1 + 年ごとの伸び ×（年−1））。本家のワールドと同じく、距離でなく年数で決まる（遠い目的地だからといって増えない）
+  BONUS: { base: 3500, yearRate: 0.25 },
   // 目的地（本家と同じ）：決まった候補 16 駅からくじで選ぶ。候補は「いつもの」で 2 年ごと、「3 年決戦」で 1 年ごとに入れかわる。
   //   最初の期間は盤の端（奥能登・白山麓）を候補に入れない（本家の 1〜2 年目に北海道・九州が出ないのと同じ）。今の目的地と同じ駅は出ない
-  DEST: { cands: 16, span: 2, spanSprint: 1, bands: 8 },
+  //   短い年数のゲームでは遠い目的地を選ばない：前の目的地から「perYear × 年数」マス（最低 min マス）以内の候補だけ（その数が keep 駅に満たないときは近い順に keep 駅）。floor マスより近いところも選ばない
+  DEST: { cands: 16, span: 2, spanSprint: 1, bands: 8, near: { min: 36, perYear: 12, keep: 4, floor: 10 } },
   // プラス・マイナス駅のスロット：基本の幅 × 季節の倍率 ×（1 + 年ごとの伸び ×（年−1））
   SLOT: { min: 200, max: 1600, step: 50, yearRate: 0.25 },
   SEASON_MULT: { plus: { 春: 1, 夏: 1.5, 秋: 1, 冬: 0.5 }, minus: { 春: 1, 夏: 0.5, 秋: 1, 冬: 1.5 } },
@@ -40,6 +41,8 @@ export const RULE = {
   HOME_FEE: 0.1,           // 厄介者の本拠地：所持金の1割（最低1000万）
   // お参り所（本家の精霊教会駅にあたる）：いらないカードはただでお祓い。お賽銭（×年の伸び）を納めると上カード駅のカードを1枚さずかる
   SHRINE: { fee: 2000, yearRate: 0.2, cardLv: 1 },
+  // 目的地に近づくカードの決まり：白山おろし＝目的地から oroshi[0]〜oroshi[1] マスのどこかへ／北へ・南へ＝今より dirMin 以上（gy の差）北または南にある駅から dirShown 駅がくじで出る
+  JUMP: { oroshi: [1, 9], dirMin: 10, dirShown: 4 },
   SPEED_FF: 0.18,          // CPU早送りの速さ
 };
 export const SEASON_OF = m => m >= 3 && m <= 5 ? '春' : m >= 6 && m <= 8 ? '夏' : m >= 9 && m <= 11 ? '秋' : '冬';
@@ -66,6 +69,10 @@ export const CARDS = {
   kinpaku: { name: '金箔ライナー', kind: 'move', dice: 6, tank: 2, price: 8000, tier: 2, art: 'card_kinpaku', desc: 'サイコロ6個。2回使える（給油駅で満タン）' },
   ryusei:  { name: '九谷流星号', kind: 'move', dice: 8, tank: 1, oneShot: true, price: 15000, tier: 2, art: 'card_ryusei', desc: 'サイコロ8個。1回で使い切り' },
   tengu:   { name: '天狗のうちわ', kind: 'one', price: 1000, tier: 0, art: 'card_jump', desc: 'どこかの駅へ吹き飛ぶ（行き先はランダム）' },
+  // 目的地に近づくカード（本家の「目的地の近くへ飛ぶ」「方角へ飛ぶ」にあたる。名前はオリジナル）。direction＝北なら gy の小さいほう（能登）、南なら大きいほう（加賀）
+  oroshi:  { name: '白山おろし', kind: 'one', price: 4500, tier: 1, desc: '目的地から1〜9マスのどこかへ吹き飛ぶ' },
+  kita:    { name: '北へ吹く風', kind: 'one', price: 1200, tier: 0, dir: -1, desc: '今より北（能登のほう）の駅からくじで4つ選ばれ、1つえらんで飛ぶ' },
+  minami:  { name: '南へ吹く風', kind: 'one', price: 1200, tier: 0, dir: 1, desc: '今より南（加賀のほう）の駅からくじで4つ選ばれ、1つえらんで飛ぶ' },
   nerai:   { name: 'ねらい撃ち札', kind: 'one', price: 3000, tier: 1, art: 'card_nerai', desc: 'サイコロ1個の目を1〜6から自分で決める' },
   yuki:    { name: '雪だるま足止め', kind: 'one', price: 4000, tier: 1, art: 'card_yuki', desc: 'ほかの全員が3か月のあいだ1マスずつしか進めない' },
   osukui:  { name: 'お救い札', kind: 'one', price: 5000, tier: 1, art: 'card_osukui', desc: '全員の借金を帳消しにする' },
@@ -94,10 +101,10 @@ export const CARDS = {
 };
 // カード駅の段階ごとの出やすさ
 export const CARD_TABLE = [
-  { name: 'カード駅', color: '#f1c232', w: { noto: 30, kaga: 20, tengu: 18, harai: 12, yorimichi: 12, toji: 8, fudasho: 8, tonari: 12 } },
+  { name: 'カード駅', color: '#f1c232', w: { noto: 30, kaga: 20, tengu: 18, harai: 12, yorimichi: 12, toji: 8, fudasho: 8, tonari: 12, kita: 10, minami: 10 } },
   { name: '上カード駅', color: '#ef8a26', w: { kaga: 18, hakusan: 18, nerai: 10, tengu: 6, yuki: 7, osukui: 7, harai: 4, ushi: 7, roku: 7, monotobi: 6, tairyo: 6,
-    negiri: 7, meshiage: 6, tsubute: 5, yoriai: 5, utsushi: 5, ikisaki: 5 } },
-  { name: '特上カード駅', color: '#d6a019', w: { hakusan: 14, kinpaku: 18, ryusei: 8, yuki: 8, osukui: 8, koban: 10, kuchiki: 8, shirotori: 8, monotobi: 6, tairyo: 6, roku: 6 } },
+    negiri: 7, meshiage: 6, tsubute: 5, yoriai: 5, utsushi: 5, ikisaki: 5, oroshi: 8, kita: 6, minami: 6 } },
+  { name: '特上カード駅', color: '#d6a019', w: { hakusan: 14, kinpaku: 18, ryusei: 8, yuki: 8, osukui: 8, koban: 10, kuchiki: 8, shirotori: 8, monotobi: 6, tairyo: 6, roku: 6, oroshi: 10 } },
 ];
 const STN = new Set(MAP.stations.map(st => st[0]));
 const has = n => STN.has(n);

@@ -349,6 +349,7 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .rl-sub { font-size: .9rem; font-weight: 700; color: #9aa3b8; margin-top: 4px; }
 .rl-lamps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 5px; }
 .rl-lamps li { font-size: .74rem; font-weight: 700; text-align: center; padding: 4px 2px; border-radius: 5px; background: #20232d; color: #6d7489; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rl-lamps li.off { opacity: .32; text-decoration: line-through; }
 .rl-lamps li.on { background: #ffcf4a; color: #2a1d00; box-shadow: 0 0 12px rgba(255, 207, 74, .7); }
 .rl-foot { margin-top: 14px; text-align: center; }
 .rl-stop { margin-top: 0; }

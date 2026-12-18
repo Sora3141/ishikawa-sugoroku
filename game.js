@@ -38,7 +38,7 @@ const art = (k, fallback) => img(k) || fallback;
 const lmArt = name => img('lm:' + name) || img('lmDefault');
 const CARD_ICON = { move: '🚃', tengu: '🍃', nerai: '🎯', yuki: '⛄', osukui: '📜', harai: '💨', koban: '🪙', geta: '🥾', shakuyo: '📃',
   ushi: '🐂', roku: '🎲', yorimichi: '🚏', toji: '♨️', monotobi: '🏯', fudasho: '🏪', tonari: '🚉', tairyo: '🎏', negiri: '🧮', kuchiki: '🏮',
-  shirotori: '🏰', meshiage: '✋', tsubute: '❄️', yoriai: '🥁', utsushi: '🖼️', ikisaki: '🔄' };
+  shirotori: '🏰', meshiage: '✋', tsubute: '❄️', yoriai: '🥁', utsushi: '🖼️', ikisaki: '🔄', oroshi: '🌬️', kita: '🧭', minami: '🧭' };
 const cardIcon = id => CARDS[id].art && ART[CARDS[id].art] ? img(CARDS[id].art) : `<span class="ic">${CARD_ICON[CARDS[id].kind === 'move' ? 'move' : id]}</span>`;
 
 // ---------- 状態 ----------
@@ -388,8 +388,16 @@ function canUse(p, c) {
   if (c.id === 'monotobi' && !monoSpots(p).length) return '独占できる駅がない';
   if (c.id === 'tonari' && !nearestFree(p)) return '売り出し中の物件がある駅がない';
   if (c.id === 'ikisaki' && G.picking) return '目的地を決めている';
+  if (c.id === 'oroshi' && G.dist[p.pos] <= RULE.JUMP.oroshi[1]) return `目的地まで ${RULE.JUMP.oroshi[1]}マス以内のときは使えない`;
+  if (d.dir && !dirSpots(p, d.dir).length) return `${d.dir < 0 ? '北' : '南'}に飛べる駅がない`;
   return '';
 }
+// 北（dir=-1）・南（dir=1）の駅。今のマスから gy で dirMin 以上はなれたところ
+function dirSpots(p, dir) { const y = nodes[p.pos].gy; return STATION_IDS.filter(s => (nodes[s].gy - y) * dir >= RULE.JUMP.dirMin); }
+// CPU が方角のカードを使うかの見こみ：くじで出る駅のうち、目的地に近いほうの上位2割あたりの距離
+function dirBest(p, dir) { const l = dirSpots(p, dir).map(s => G.dist[s]).sort((a, b) => a - b); return l.length ? l[Math.floor(l.length * .2)] : Infinity; }
+// 白山おろしで飛べるマス：目的地から1〜9マス（船の上・かくれ道・ふぶき谷は除く）
+function oroshiSpots() { const [lo, hi] = RULE.JUMP.oroshi; return nodes.filter(n => G.dist[n.id] >= lo && G.dist[n.id] <= hi && !n.sea && n.type !== 'warp' && n.type !== 'home').map(n => n.id); }
 // 値引きで買えるカードの割合と、その場で買える物件
 const DISC = { negiri: .5, kuchiki: .1 };
 const discountList = (p, f) => nodes[p.pos].type === 'st' ? props.filter(q => q.st === p.pos && q.owner < 0 && round10(q.price * f) <= p.money) : [];
@@ -735,6 +743,13 @@ async function useMore(p, id) {
     await teleport(p, to, 'びゅーん！'); return true;
   }
   if (id === 'tonari') { const to = nearestFree(p); await teleport(p, to, 'となり駅へ'); return true; }
+  if (id === 'oroshi') { await teleport(p, pick(oroshiSpots()), '白山おろし！'); return true; }
+  if (id === 'kita' || id === 'minami') {
+    const dir = CARDS[id].dir, all = dirSpots(p, dir).slice();
+    for (let a = all.length - 1; a > 0; a--) { const b = rnd(a + 1); [all[a], all[b]] = [all[b], all[a]]; }   // くじで dirShown 駅
+    const to = await pickStation(p, `${dir < 0 ? '北' : '南'}へ飛ぶ駅をえらぶ`, all.slice(0, RULE.JUMP.dirShown));
+    await teleport(p, to, dir < 0 ? '北へ！' : '南へ！'); return true;
+  }
   if (id === 'tairyo') { p.fx.tora = true; render(); await say('次に目的地に着いたとき、援助金が2倍になる'); }
   if (id === 'negiri' || id === 'kuchiki') {
     const f = DISC[id], list = discountList(p, f).sort((a, b) => b.price - a.price);
@@ -837,6 +852,9 @@ async function cpuTurn(p) {
   if (has('roku') >= 0 && D >= 12) await useCard(p, has('roku'));
   // 足したカード：移動するもの
   const Dn = G.dist[p.pos], cur = nodes[p.pos];
+  // 目的地に近づくカード：遠いとき、とくに近づける見こみのあるときに使う
+  if (has('oroshi') >= 0 && Dn >= 16) return useCard(p, has('oroshi'));
+  for (const id of ['kita', 'minami']) if (has(id) >= 0 && Dn >= 20 && Dn - dirBest(p, CARDS[id].dir) >= 12) return useCard(p, has(id));
   if (has('yorimichi') >= 0 && Dn <= 6 && Dn > 0) return useCard(p, has('yorimichi'));
   if (has('monotobi') >= 0 && Dn >= 15 && p.money >= 8000) return useCard(p, has('monotobi'));
   if (has('tonari') >= 0 && Dn >= 12 && p.money >= 10000 && Math.random() < .4) return useCard(p, has('tonari'));
@@ -991,18 +1009,19 @@ new Image().src = ART.bgKessan;
 
 // ---------- 目的地ルーレット（駅の発車標のように駅名がめくれる） ----------
 async function destRoulette(first) {
-  const cands = G.cands, n = cands.length, dest = G.dest, p = G.players[G.cur];
+  const cands = G.cands, dest = G.dest, p = G.players[G.cur];
+  const okSet = new Set(G.destOk || cands), okIdx = cands.map((id, j) => (okSet.has(id) ? j : -1)).filter(j => j >= 0), n = okIdx.length;   // めくれるのは止まりうる駅だけ
   const stopper = first ? G.players.find(q => !q.cpu) : (!p.cpu ? p : null);
   const auto = !stopper || G.ff;
   G.picking = true; render(); Audio.bgm('roulette');
   const s = stageOpen('roulette', `<div class="rl-board">
       <div class="rl-head"><span class="rl-tag">${first ? '最初の目的地' : '次の目的地'}</span><span>${destHead()}</span></div>
       <div class="rl-flap"><div class="rl-name">？？？</div><div class="rl-sub">&nbsp;</div></div>
-      <ul class="rl-lamps">${cands.map((id, k) => `<li data-k="${k}">${esc(nodes[id].name)}</li>`).join('')}</ul>
+      <ul class="rl-lamps">${cands.map((id, k) => `<li data-k="${k}"${okSet.has(id) ? '' : ' class="off" title="遠すぎる・近すぎる駅は、短いゲームでは目的地にならない"'}>${esc(nodes[id].name)}</li>`).join('')}</ul>
       <div class="rl-foot">${auto ? `<p class="rl-auto">ルーレットを回している…</p>` : `<button class="primary big rl-stop">ストップ！<small>${esc(stopper.name)}がとめる（Space・Enter）</small></button>`}</div>
     </div>`);
   const flap = s.querySelector('.rl-flap'), nameEl = s.querySelector('.rl-name'), subEl = s.querySelector('.rl-sub'), lamps = [...s.querySelectorAll('.rl-lamps li')];
-  let k = rnd(n);
+  let q = rnd(n), k = okIdx[q];
   const show = j => {
     const id = cands[j], nd = nodes[id];
     nameEl.textContent = nd.name; subEl.textContent = `${nd.kana}・${nd.city}`;
@@ -1015,14 +1034,14 @@ async function destRoulette(first) {
   const press = () => { stop = true; };
   if (auto) setTimeout(press, (first ? 1900 : 1500) * speedNow());
   else { s.querySelector('.rl-stop').onclick = press; G.stageKey = press; }
-  while (!stop) { k = (k + 1) % n; show(k); await sleep(Math.max(35, 70 * speedNow())); }
+  while (!stop) { q = (q + 1) % n; k = okIdx[q]; show(k); await sleep(Math.max(35, 70 * speedNow())); }
   G.stageKey = null;
   const btn = s.querySelector('.rl-stop'); if (btn) { btn.disabled = true; btn.firstChild.textContent = 'とまるよ…'; }
   // 目的地でとまるように、少しずつ遅くする（最低8コマは回る）
-  const target = cands.indexOf(dest);
-  let left = ((target - k) % n + n) % n; if (left < 8) left += n;
+  const target = okIdx.indexOf(cands.indexOf(dest));
+  let left = ((target - q) % n + n) % n; while (left < 8) left += n;
   for (let j = 1; j <= left; j++) {
-    k = (k + 1) % n; show(k);
+    q = (q + 1) % n; k = okIdx[q]; show(k);
     await sleep(Math.max(30, (60 + 420 * (j / left) ** 3) * speedNow()));
   }
   // 決まった！
@@ -1075,15 +1094,23 @@ function destPool() {
   while (chosen.length < D.cands && rest.length) chosen.push(rest.pop());
   return (G.destPools[per] = shuffle(chosen).slice(0, D.cands).sort((a, b) => nodes[a].gy - nodes[b].gy));
 }
+// 短い年数のゲームでは、前の目的地から遠すぎる（と近すぎる）候補は選ばない。年数×perYear マス（最低 min マス）以内、floor マス以上。
+// 条件に合う候補が keep 駅に満たないときは、近い順に keep 駅
+function nearPool(pool, df) {
+  const nr = RULE.DEST.near;
+  if (!nr || !pool.length) return pool;
+  const lim = Math.max(nr.min, nr.perYear * G.years), ok = pool.filter(s => df[s] <= lim && df[s] >= nr.floor);
+  return ok.length >= nr.keep ? ok : pool.slice().sort((a, b) => df[a] - df[b]).slice(0, nr.keep);
+}
 function newDest(from = G.dest >= 0 ? G.dest : byName[RULE.START_STATION]) {
   G.from = from;
   const df = distFrom(G.from);
   G.cands = destPool();
-  const pool = G.cands.filter(s => s !== G.dest && s !== G.from);
-  G.dest = pick(pool.length ? pool : G.cands);
+  const pool = nearPool(G.cands.filter(s => s !== G.dest && s !== G.from), df);
+  G.destOk = pool.length ? pool : G.cands;   // ルーレットで止まりうる駅（ほかのランプは暗くする）
+  G.dest = pick(G.destOk);
   G.dist = distFrom(G.dest);
-  const { base, perStep, yearRate } = RULE.BONUS;
-  G.bonus = round10((base + perStep * df[G.dest]) * yearMult(yearRate));
+  G.bonus = round10(RULE.BONUS.base * yearMult(RULE.BONUS.yearRate));   // 援助金は年数で決まる（距離は関係ない）
 }
 async function announceDest(first) {
   await destRoulette(first);
