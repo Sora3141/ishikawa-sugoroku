@@ -2022,7 +2022,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   if (new URLSearchParams(location.search).get('drops') !== 'old') new GLTFLoader().loadAsync(new URL('./models/drops/drops_mini.glb', import.meta.url).href).then(gltf => {
     const src = {}; gltf.scene.traverse(o => { if (o.isMesh) src[o.name] = o; });
     if (!src.SM_Money || !src.SM_Card || !src.SM_Prop) throw new Error('部品が足りない');
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });   // 小さな飾りの面の向きがまちまちなので両面
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });   // 面の向きはレシピで外向きにそろえてあるので片面
     Object.assign(dropGeo, { money: src.SM_Money.geometry, card: src.SM_Card.geometry, prop: src.SM_Prop.geometry });
     dropMats.money = dropMats.card = dropMats.prop = mat;
     dropNew = true; window.__drops = true; setDrops(lastDrops);

@@ -173,8 +173,30 @@ def material(name):
     mt.node_tree.links.new(ca.outputs["Color"], bsdf.inputs["Base Color"])
     MATS[name] = mt; return mt
 OBJS, META = [], {"tris": {}, "size": {}}
+def orient(bm):
+    """面の向きを外向きにそろえる（three で片面の材質にできるように）。
+    つながった部品ごとに巻き方向をそろえ、部品の重心から見て外向き（閉じた形なら体積が正）になるよう裏返す。
+    星やひし形のような平らな一枚は重心では決まらないので、原点（形のまん中）から遠ざかる向きにする"""
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    seen = set()
+    for f0 in bm.faces:
+        if f0 in seen: continue
+        comp, stack = [], [f0]; seen.add(f0)
+        while stack:
+            f = stack.pop(); comp.append(f)
+            for e in f.edges:
+                for g in e.link_faces:
+                    if g not in seen: seen.add(g); stack.append(g)
+        area = sum(f.calc_area() for f in comp)
+        c = sum((f.calc_center_median() * f.calc_area() for f in comp), V()) / area
+        size = max((f.calc_center_median() - c).length for f in comp) or 1
+        vol = sum(f.normal.dot(f.calc_center_median() - c) * f.calc_area() for f in comp)
+        if abs(vol) < .05 * area * size:                       # 平らな一枚
+            vol = sum(f.normal.dot(f.calc_center_median()) * f.calc_area() for f in comp)
+        if vol < 0: bmesh.ops.reverse_faces(bm, faces=comp)
 def emit(name, m):
     bmesh.ops.remove_doubles(m.bm, verts=m.bm.verts, dist=1e-6)
+    orient(m.bm)
     me = bpy.data.meshes.new(name); m.bm.to_mesh(me); m.bm.free()
     me.color_attributes.active_color_name = "Color"
     ob = bpy.data.objects.new(name, me)
