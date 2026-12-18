@@ -419,6 +419,7 @@ export function applyModels(board) {
       const g = LMK[key] && groupAt(LMK[key].at);
       if (!g) { console.warn('今の名所が見つからない', key); continue; }
       hideOld(g, o => o.material?.transparent);   // 見附島の白い泡は残す
+      if (key === 'mitsuke') g.children.forEach(o => { if (o.material?.transparent) { o.scale.set(1.05, 1.95, 1); o.position.z = -.05; } });   // 細長い島に合わせて泡ものばす
       add(name, g.position, g.rotation.y); done.push(name);
     }
     // 灯台（狼煙の駅のそばの Group。正面の入口を駅に向ける）
