@@ -26,6 +26,7 @@ S=2.6 python3 tools/buildmap.py      # places/*.json と terrain.json → map.js
 レシピは `tools/blender/<名前>_mini.py`。盤（`board3d.js`）がコードで作った形を、`models3d.js` があとから差しかえる（乗り物・鼓門・ふぶき小僧は `board3d.js` の中）。読めなければコードの形のまま。
 山々（`mountains_mini.py`）は、起伏の地面を作るときに高さの表 `models/mountains/mountains_height.js` を使い、尾根と沢の細かい形を `mountains_mini.glb` でかぶせる（`board3d.js` の「起伏」の節。`?mountains=old` で前の丸い山）。
 平地の地面の絵（`flat_tex.py` → `models/flat/`）は草地（植毛した草のマット）・田んぼ・砂浜と湖岸の砂・海の波頭。灰色の絵に盤が季節の色をかける（`?flat=old` で前の絵）。
+白米千枚田は海へ下る斜面に置く。場所を起伏より先に決め、扇のかなめを中心にした輪の坂（段の内側のふちを通る）と、かなめのうしろの森の丘を起伏に足す。模型は縦に 1.9 倍（`board3d.js` の `TANADA`。`?senmaida=old` で前の平らな場所）。
 ふぶき小僧（`fubuki_mini.py`）は胴・頭・左右の腕を別の部品にし、それぞれの原点を回す軸にした（骨なし。動きは今のまま `board3d.js`）。顔は表情の絵を頭のまん中からの向きで貼る。`?fubuki=old` で前の模型。
 
 ```bash
