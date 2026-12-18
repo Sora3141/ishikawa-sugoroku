@@ -291,6 +291,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   // 山の形：Blender で作った山（tools/blender/mountains_mini.py → models/mountains/）。?mountains=old で前の丸い山
   // 1 つの山＝足もとの円（半径 1）に収まる高さの表（65×65）。山ごとに種類・向き・半径 R（マス）・高さ H をかけて置く
   const MT_NEW = new URLSearchParams(location.search).get('mountains') !== 'old';
+  const RG_NEW = new URLSearchParams(location.search).get('ridges') !== 'old';   // 尾根と谷の森の濃淡・雪のふち（?ridges=old で前のまま）
   const MT = { kinds: {}, list: [] };
   if (MT_NEW) {
     const n = MOUNTAIN_HEIGHTS.n;
@@ -454,7 +455,8 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     const pos = new Float32Array(GW * GH * 3), uv = new Float32Array(GW * GH * 2), idx = [];
     for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
       const k = j * GW + i, gx = TX0 + i * HS, gy = TY0 + j * HS, [x, z] = W(gx, gy), nb = 1 - smooth(.3, .7, fAt(fIshi, gx, gy));
-      pos[k * 3] = x; pos[k * 3 + 1] = LAND - .022 * nb + hGrid[k] + .004; pos[k * 3 + 2] = z;
+      const dip = RG_NEW && MT_NEW && fineAt(gx, gy) > 0 ? .15 * smooth(.04, .3, hGrid[k]) : 0;   // 山の模型の下では少し下げて、模型の三角形のあいだから出ないように
+      pos[k * 3] = x; pos[k * 3 + 1] = LAND - .022 * nb + hGrid[k] + .004 - dip; pos[k * 3 + 2] = z;
       uv[k * 2] = x; uv[k * 2 + 1] = -z;
       tHaku[k] = hakuNear(gx, gy); tNb[k] = nb; tNz[k] = fbm(gx * .3 + 11, gy * .3, 3);
       const hx = hGrid[Math.min(k + 1, GW * GH - 1)] - hGrid[Math.max(k - 1, 0)], hz = hGrid[Math.min(k + GW, GW * GH - 1)] - hGrid[Math.max(k - GW, 0)];
@@ -528,8 +530,11 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
         const lu = P.getX(i) * m.R * m.sx, lv = P.getZ(i) * m.R;
         const gx = m.mx + lu * m.c - lv * m.s, gy = m.my + lu * m.s + lv * m.c, v = P.getY(i);
         const hm = v <= 0 ? 0 : m.haku ? HAKU_H * v : sat(m.H * v);
-        let y = Math.max((hm + gridAt(bGrid, gx, gy)) * gridAt(flGrid, gx, gy), gridAt(hGrid, gx, gy) - .03);
-        if (y < .006) y = -.03;   // 平らなところは陸の下にしまう（陸の面とちらつかないように）
+        // 前は格子より .03 下まで下げていたので、谷では格子の地面（雪や森の色の計算が別）が上に出て、雪のふちが格子のぎざぎざになった。
+        // 今は格子の少し上にのせて、色はいつも模型で決める（?ridges=old で前のまま）
+        const fy = (hm + gridAt(bGrid, gx, gy)) * gridAt(flGrid, gx, gy), gy0 = gridAt(hGrid, gx, gy);
+        let y = RG_NEW ? Math.max(fy, gy0) + .012 : Math.max(fy, gy0 - .03);
+        if (Math.max(fy, gy0) < .006) y = -.03;   // 平らなところは陸の下にしまう（陸の面とちらつかないように）
         const [x, z] = W(gx, gy);
         pos[o * 3] = x; pos[o * 3 + 1] = LAND + .004 + y; pos[o * 3 + 2] = z; uv[o * 2] = x; uv[o * 2 + 1] = -z;
         ao[o] = C ? Math.min(1.15, C.getX(i) * 1.12) : 1; gxy[o * 2] = gx; gxy[o * 2 + 1] = gy; hv[o] = y;
@@ -541,6 +546,9 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
     geo.setAttribute('aForest', new THREE.BufferAttribute(new Float32Array(nv), 1));
     geo.setAttribute('aRock', new THREE.BufferAttribute(new Float32Array(nv), 1));
+    const snD = new Float32Array(nv), snK = new Float32Array(nv), snU = new Float32Array(nv), snV = new Float32Array(nv);
+    geo.setAttribute('aSnowD', new THREE.BufferAttribute(snD, 1)); geo.setAttribute('aSnowK', new THREE.BufferAttribute(snK, 1));
+    geo.setAttribute('aUp', new THREE.BufferAttribute(snU, 1)); geo.setAttribute('aShadeV', new THREE.BufferAttribute(snV, 1));
     geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeVertexNormals();
     const nrm = geo.attributes.normal.array, col = geo.attributes.color.array, forA = geo.attributes.aForest.array, rockA = geo.attributes.aRock.array;
     const Lw = [-.55, 1, -.65], ll = Math.hypot(...Lw);
@@ -549,6 +557,21 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
       const nx = nrm[i * 3], ny = nrm[i * 3 + 1], nz = nrm[i * 3 + 2];
       shadeF[i] = Math.min(1.22, Math.max(.62, ((nx * Lw[0] + ny * Lw[1] + nz * Lw[2]) / ll) / (Lw[1] / ll)));
       steep[i] = smooth(.42, .78, 1 - ny); upN[i] = ny;
+    }
+    // 尾根と谷：まわりの頂点との高さの差（へこみ具合）。ラプラシアンを辺の長さの 2 乗で割り、となりと 2 回ならす。+ が谷、- が尾根
+    const curv = new Float32Array(nv);
+    if (RG_NEW) {
+      const sum = new Float32Array(nv), cnt = new Float32Array(nv), el = new Float32Array(nv);
+      for (let t = 0; t < ni; t += 3) for (let e = 0; e < 3; e++) {
+        const a = idx[t + e], b = idx[t + (e + 1) % 3], l2 = (pos[a * 3] - pos[b * 3]) ** 2 + (pos[a * 3 + 2] - pos[b * 3 + 2]) ** 2;
+        sum[a] += pos[b * 3 + 1]; cnt[a]++; el[a] += l2; sum[b] += pos[a * 3 + 1]; cnt[b]++; el[b] += l2;
+      }
+      for (let i = 0; i < nv; i++) curv[i] = cnt[i] ? (sum[i] / cnt[i] - pos[i * 3 + 1]) / (el[i] / cnt[i] + .02) : 0;
+      for (let pass = 0; pass < 2; pass++) {
+        sum.fill(0);
+        for (let t = 0; t < ni; t += 3) for (let e = 0; e < 3; e++) { const a = idx[t + e], b = idx[t + (e + 1) % 3]; sum[a] += curv[b]; sum[b] += curv[a]; }
+        for (let i = 0; i < nv; i++) if (cnt[i]) curv[i] = (curv[i] + sum[i] / cnt[i]) / 2;
+      }
     }
     const tri = (g, gx, gy) => gridAt(g, gx, gy);
     const rgb = [0, 0, 0], landC = new THREE.Color();
@@ -563,22 +586,54 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     };
     paintMountains = s => {
       landC.set(SEASON_LOOK[s].land);
-      const L = TER[s], rock = new THREE.Color(L.rock), snow = new THREE.Color('#f6f9fb'), c = new THREE.Color();
+      const L = TER[s], rock = new THREE.Color(L.rock), snow = new THREE.Color('#f6f9fb'), c = new THREE.Color(), hiC = new THREE.Color(L.high).lerp(new THREE.Color(s === '冬' ? '#ffffff' : '#c9c27a'), .25), deepC = new THREE.Color(s === '冬' ? '#9aa9b3' : '#2c5a3c');
       for (let i = 0; i < nv; i++) {
         const gx = gxy[i * 2], gy = gxy[i * 2 + 1], h = hv[i];
         let fo = colAt(gx, gy); c.setRGB(rgb[0], rgb[1], rgb[2]);
         const rw = Math.max(steep[i] * smooth(.5, 1.6, h) * .75, smooth(3.3, 4.1, h) * (.55 + .4 * steep[i]));   // 急な斜面と、白山の森林限界より上は岩場
         c.lerp(rock, rw);
-        const hk = tri(tHaku, gx, gy), sw = smooth(L.snow - .25 - .7 * hk, L.snow + .2 - .7 * hk, h) * (s === '冬' ? 1 : hk) * smooth(.25, .6, upN[i]);   // 白山は低いところまで雪が残る
-        c.lerp(snow, sw);
+        const hk = tri(tHaku, gx, gy), lo = L.snow - .25 - .7 * hk, hi = L.snow + .2 - .7 * hk, amt = (s === '冬' ? 1 : hk);   // 白山は低いところまで雪が残る
         const v = shadeF[i] * ao[i];
+        if (RG_NEW) {
+          // 尾根は明るく黄みに（日当たり・雑木）、谷は暗く青みに（杉・沢の陰）。森のところほど強く
+          const rg = smooth(.02, .25, -curv[i]), vl = smooth(.02, .2, curv[i]), k = .35 + .65 * fo;
+          c.lerp(hiC, rg * .55 * k).multiplyScalar(1 + .28 * rg * k);
+          c.lerp(deepC, vl * .5 * k).multiplyScalar(1 - .34 * vl * k);
+          // 雪は画素ごとに決める（シェーダー）。ここでは雪線からの距離だけ渡す。谷は雪が下まで残り、尾根は早くとける
+          snD[i] = (h - (lo + hi) / 2 + .55 * vl - .15 * rg) / ((hi - lo) / 2); snK[i] = amt; snU[i] = upN[i]; snV[i] = v;
+          col[i * 3] = c.r * v; col[i * 3 + 1] = c.g * v; col[i * 3 + 2] = c.b * v;
+          forA[i] = fo * (1 - rw); rockA[i] = Math.min(1, rw * 1.5);
+          continue;
+        }
+        const sw = smooth(lo, hi, h) * amt * smooth(.25, .6, upN[i]);
+        c.lerp(snow, sw);
         col[i * 3] = c.r * v; col[i * 3 + 1] = c.g * v; col[i * 3 + 2] = c.b * v;
         forA[i] = fo * (1 - rw) * (1 - sw * .85); rockA[i] = Math.min(1, rw * 1.5) * (1 - sw);
       }
       geo.attributes.color.needsUpdate = true; geo.attributes.aForest.needsUpdate = true; geo.attributes.aRock.needsUpdate = true;
+      for (const a of ['aSnowD', 'aSnowK', 'aUp', 'aShadeV']) geo.attributes[a].needsUpdate = true;
     };
     paintMountains(season);
-    const mesh = shadowy(new THREE.Mesh(geo, terrainMat)); mesh.name = 'Mountains';
+    // 山の材質：地面の材質と同じ絵＋雪を画素ごとに（雪線からの距離に雪のふちの揺らぎを足して決めるので、三角形のぎざぎざが出ない）
+    const mtMat = terrainMat.clone(), snowC = { value: new THREE.Color('#f6f9fb') };
+    mtMat.onBeforeCompile = sh => {
+      terrainMat.onBeforeCompile(sh); sh.uniforms.uSnowC = snowC;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSnowD;\nattribute float aSnowK;\nattribute float aUp;\nattribute float aShadeV;\nvarying float vSnowD;\nvarying float vSnowK;\nvarying float vUp;\nvarying float vShadeV;\nvarying vec2 vMtXZ;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSnowD = aSnowD; vSnowK = aSnowK; vUp = aUp; vShadeV = aShadeV; vMtXZ = position.xz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        uniform vec3 uSnowC;
+        varying float vSnowD; varying float vSnowK; varying float vUp; varying float vShadeV; varying vec2 vMtXZ;
+        float mtHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float mtNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mtHash(i), mtHash(i + vec2(1, 0)), f.x), mix(mtHash(i + vec2(0, 1)), mtHash(i + vec2(1, 1)), f.x), f.y); }`)
+        .replace('void main() {', `void main() {
+        float mtN = mtNoise(vMtXZ * 2.3) * .6 + mtNoise(vMtXZ * 7.1) * .3 + mtNoise(vMtXZ * 19.0) * .1 - .5;
+        float sw = vSnowK * smoothstep(-.55, .55, vSnowD + mtN * 1.3) * smoothstep(.25, .6, vUp + mtN * .25);`)
+        .replace('vForest);', 'vForest * (1.0 - sw * .85));').replace('vRock * uRockOn', 'vRock * (1.0 - sw) * uRockOn')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, uSnowC * vShadeV * sampledDiffuseColor.rgb, sw);');
+    };
+    mtMat.customProgramCacheKey = () => 'mountain-snow';
+    const mesh = shadowy(new THREE.Mesh(geo, mtMat)); mesh.name = 'Mountains';
     scene.add(mesh);
     window.__mountains = { tris: ni / 3, count: MT.list.length };
   }).catch(e => console.warn('山の模型が読めなかった（格子の起伏のまま）', e));
