@@ -8,7 +8,7 @@
   pagoda    那谷寺の三重塔。奇岩の岩山の上の石の基壇に、素木（すがい）の塔、こけら葺きの茶色い屋根（反りが強い）、組物、
             二・三重の縁と高欄、相輪（九輪・水煙・宝珠）。うしろに杉、横にもみじ（葉の色は季節でかわる）。K=1/15
   senmaida  白米千枚田。海へ下る扇の斜面に、波打つ等高線の細い田が 9 段。田の面（Paddy）とあぜ・法面（Bank）は盤の季節の色。盤の単位で直接組む
-  mitsuke   見附島（軍艦島）。船の舳先のようにとがった珪藻土の崖（白っぽい地層の縞）、上は松の森、根もとは波の削った岩だな。K=1/33
+  mitsuke   見附島（軍艦島）。細長い船の形（舳先は陸へとがって低く、船尾の海側が高い）の珪藻土の崖（白っぽい地層の縞・波の削ったくぼみ）、上は松の森、根もとは波の削った岩だな。K=1/33
   wakura    和倉温泉の大きな旅館。高さのちがう 3 棟（20・15・11 階）の客室棟に、海向きのベランダの帯、いちばん高い棟の屋上に瓦の楼、
             前に黒瓦の入母屋の玄関棟と車寄せ。K=1/60
   rokkozaki 狼煙の禄剛埼灯台。白い石造りの太く低い塔、回廊と手すり、灯ろう（灯りのガラス）、黒いドーム、
@@ -420,43 +420,63 @@ def senmaida():
 
 # ================= 見附島 =================
 def mitsuke():
+    """細長い「軍艦」。幅 10 m・長さ 42 m。舳先（+z、陸側）は細くとがって低く、船尾（−z、海側）へ高くなる（頂 30 m）。
+    崖の縞はその場所の高さに対する割合で積む（どこでも同じ数の地層が見える）。根もとは波の削ったくぼみと岩だな"""
     body = B(); rng = random.Random(5)
-    seg = 40
+    seg, X, Z = 48, 5.0, 21.0
     def foot(i, sc=1.0, jit=.0):
-        t = 2 * math.pi * i / seg; s = -math.sin(t)          # s>0 が舳先（+z）
-        x = 7.5 * math.cos(t) * (1 - .82 * max(0, s) ** 1.15) * (1 - .15 * max(0, -s) ** 2)
-        z = 19.0 * s
-        k = sc * (1 + (rng.random() - .5) * jit)
-        return x * k, z * (sc + (1 - sc) * .4) * (1 + (rng.random() - .5) * jit * .3)
-    layers = [(0.3, 1.0), (3.5, .99), (7.5, .975), (11.5, .96), (15.5, .95), (19.5, .93), (23.5, .91), (26.5, .88)]
-    TUFF = ["#d6c8a6", "#b9a782", "#e0d4b6", "#c4b18b", "#d9cba9", "#b5a27c", "#ddd0b0"]
-    rings = []
-    bowk = lambda i: 1 - .2 * max(0, -math.sin(2 * math.pi * i / seg)) ** 1.5   # 舳先（+z）へ少し低く
+        t = 2 * math.pi * i / seg; c, s = math.cos(t), -math.sin(t)          # s>0 が舳先（+z）
+        x = X * math.copysign(abs(c) ** .7, c) * (1 - .88 * max(0, s) ** 1.4) * (1 - .12 * max(0, -s) ** 3)   # 舷はまっすぐ、舳先はとがる
+        z = Z * s
+        k = 1 + (rng.random() - .5) * jit
+        return x * sc * k, z * (1 - (1 - sc) * .35) * (1 + (rng.random() - .5) * jit * .25)
+    def H(z):   # 崖の上のふちの高さ（船尾が高く、舳先へ下がる）
+        pts = [(-1.0, 27.5), (-.62, 30.0), (-.2, 28.5), (.3, 24.5), (.72, 20.0), (1.0, 16.5)]
+        u = max(-1.0, min(1.0, z / Z))
+        for (u0, h0), (u1, h1) in zip(pts, pts[1:]):
+            if u <= u1:
+                t = (u - u0) / (u1 - u0); t = t * t * (3 - 2 * t); return h0 + (h1 - h0) * t
+        return pts[-1][1]
+    # 地層（高さの割合, 横の大きさ）。いちばん下は波の削ったくぼみ（ノッチ）
+    layers = [(0.0, 1.0), (.05, .9), (.11, .99), (.24, .985), (.38, .975), (.52, .965), (.66, .955), (.8, .945), (.91, .93), (1.0, .915)]
+    TUFF = ["#cdbf9c", "#d9ccab", "#b8a680", "#e2d7ba", "#c6b48e", "#d6c8a5", "#bfae88", "#ded2b3", "#c9b994"]
     groove = [rng.random() < .3 for i in range(seg)]   # 縦の浸食の溝（暗い筋）
-    for li, (y, sc) in enumerate(layers):
-        rings.append([V(*(lambda p: (p[0], y * bowk(i) + (rng.random() - .5) * .5 * (li > 0), p[1]))(foot(i, sc, .09))) for i in range(seg)])
+    base = [foot(i) for i in range(seg)]
+    rings = []
+    for li, (f, sc) in enumerate(layers):
+        row = []
+        for i in range(seg):
+            x, z = foot(i, sc, .07 if li else 0)
+            y = f * H(base[i][1]) + ((rng.random() - .5) * .6 if 0 < li < len(layers) - 1 else 0)
+            row.append(V(x, max(0.0, y) if li else -.2, z))
+        rings.append(row)
     for k in range(len(rings) - 1):
-        base = TUFF[k % len(TUFF)]
-        body.ring(rings[k], rings[k + 1], None, cols=lambda i: shade(base, .78) if groove[i] else shade(base, .97 + rng.random() * .05))
-    # 上の松の森（ふちが崖から少しはみ出す）
+        col = "#8a7d66" if k == 0 else TUFF[k % len(TUFF)]   # ノッチは濡れて暗い
+        body.ring(rings[k], rings[k + 1], None, cols=lambda i, col=col, k=k: col if k == 0 else (shade(col, .8) if groove[i] else shade(col, .96 + rng.random() * .06)))
+    # 上の松の森（ふちが崖から少しはみ出し、まん中へ盛り上がる）
     GR = ["#3c6233", "#365a2e", "#47703a", "#2f5129", "#40693a"]
-    lip = [V(p.x * 1.04, p.y - .3, p.z * 1.03) for p in rings[-1]]
-    body.ring([V(p.x, p.y - .2, p.z) for p in rings[-1]], lip, None, cols=lambda i: rng.choice(GR))
+    top = rings[-1]
+    lip = [V(p.x * 1.06, p.y - .4, p.z * 1.02) for p in top]
+    body.ring([V(p.x, p.y - .3, p.z) for p in top], lip, None, cols=lambda i: rng.choice(GR))
     prev = lip
-    for y, sc in ((28.4, .86), (30.0, .62), (31.0, .34)):
-        nxt = [V(p.x * sc * (1 + (rng.random() - .5) * .12), y * bowk(i) + (rng.random() - .5) * .8, p.z * sc * (1 + (rng.random() - .5) * .1)) for i, p in enumerate(lip)]
+    for dy, sx, sz in ((1.3, .9, .97), (2.4, .62, .9), (3.0, .3, .8)):
+        nxt = [V(p.x * sx * (1 + (rng.random() - .5) * .14), p.y + .4 + dy + (rng.random() - .5) * .7, p.z * sz) for p in lip]
         body.ring(prev, nxt, None, cols=lambda i: rng.choice(GR)); prev = nxt
     body.cap(prev, GR[0])
-    for i in range(0, seg, 3):   # 崖のふちの松の頭
-        p = lip[i]; body.blob((p.x * .97, p.y + 1.0, p.z * .97), 1.5 + rng.random(), GR[1], rng, seg=6, rows=3, amp=.25, sy=.7, cols=lambda m: rng.choice(GR))
-    # 根もとの波の削った岩だな
-    shelf = [V(*(lambda p: (p[0], .35, p[1]))(foot(i, 1.28, .2))) for i in range(seg)]
-    body.ring([V(p.x * 1.05, -1.5, p.z * 1.05) for p in shelf], shelf, "#5f584d")
+    for i in range(0, seg, 2):   # 崖のふちの松の頭
+        p = lip[i]; body.blob((p.x * .96, p.y + .9, p.z * .98), 1.2 + rng.random() * .9, GR[1], rng, seg=6, rows=3, amp=.25, sy=.65, cols=lambda m: rng.choice(GR))
+    for k in range(9):   # 森の上に頭を出す松
+        z = Z * (-.8 + 1.4 * rng.random()); x = (rng.random() - .5) * X * .6 * (1 - .7 * max(0, z / Z))
+        body.blob((x, H(z) + 3.2 + rng.random(), z), 1.6 + rng.random() * .8, GR[3], rng, seg=7, rows=3, amp=.3, sy=.55, cols=lambda m: rng.choice(GR))
+    # 根もとの波の削った岩だな（船尾と舷に広く、舳先は細く）
+    shelf = [V(*(lambda p: (p[0], .3, p[1]))(foot(i, 1.0, .15))) for i in range(seg)]
+    shelf = [V(p.x * 1.55 + math.copysign(.8, p.x), p.y, p.z * 1.12 - (1.5 if p.z < 0 else 0)) for p in shelf]
+    body.ring([V(p.x * 1.04, -1.5, p.z * 1.03) for p in shelf], shelf, "#5f584d")
     body.face(shelf, "#74695b", hint=(0, 1, 0))
-    for k in range(7):   # まわりの小さな岩
-        a = rng.random() * 2 * math.pi; r = 1.45
-        x, z = 8 * r * math.cos(a), 20 * r * math.sin(a) * .9
-        body.blob((x, .1, z), .9 + rng.random() * 1.1, "#6a6256", rng, seg=6, rows=3, amp=.3, sy=.6)
+    for k in range(9):   # まわりの小さな岩
+        a = rng.random() * 2 * math.pi
+        x, z = (X * 2.3 + 1.5) * math.cos(a), (Z * 1.25 + 1) * math.sin(a)
+        body.blob((x, .1, z), .8 + rng.random() * 1.1, "#6a6256", rng, seg=6, rows=3, amp=.3, sy=.6)
     return (body,)
 
 # ================= 和倉温泉の旅館 =================
