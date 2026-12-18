@@ -288,14 +288,26 @@ function sellProp(p, q, rate = RULE.SELL_RATE) {
   return v;
 }
 // 物件駅の買う画面（本家と同じく大きなパネル：上に社長と持ち金、まん中に物件の表、下に選んだ物件の説明、いちばん下にボタン）
-// ↑↓でえらぶ・Enter＝買う・Space＝えらぶ（まとめて買う用）・M＝まとめ買い・Esc＝やめる
+// ↑↓でえらぶ・Enter＝買う・Space＝えらぶ（まとめて買う用）・M＝まとめ買い・N＝値切りそろばん・K＝殿さまの口利き・Esc＝やめる
 async function stationShop(p, st) {
   const list = props.filter(q => q.st === st);
   if (list.every(q => q.owner >= 0) && !hasFree(st)) return;
   const sel = new Set(), me = idx(p), n = nodes[st];
-  let cur = Math.max(0, list.findIndex(q => q.owner < 0 && q.price <= p.money)), close;
+  let cur = list.findIndex(q => q.owner < 0 && q.price <= p.money), close, done = '';
+  if (cur < 0) cur = Math.max(0, list.findIndex(q => q.owner < 0));   // 定価で買えなくても、値引きのカードで買えるかもしれない
   const canBuy = q => q.owner < 0 && q.price <= p.money;
-  const buyNow = qs => { qs.forEach(q => buyProp(p, q)); sel.clear(); render(); draw(); };
+  const buyNow = qs => { qs.forEach(q => buyProp(p, q)); sel.clear(); done = ''; render(); draw(); };
+  // 値切りそろばん・殿さまの口利き：止まったその場で、えらんでいる物件を安く買う
+  const DISC_KEY = { negiri: 'N', kuchiki: 'K' };
+  const discPrice = (q, id) => round10(q.price * DISC[id]);
+  const canDisc = (q, id) => q.owner < 0 && discPrice(q, id) <= p.money && p.cards.some(c => c.id === id);
+  const useDisc = id => {
+    const q = list[cur]; if (!canDisc(q, id)) return;
+    const v = discPrice(q, id);
+    p.cards.splice(p.cards.findIndex(c => c.id === id), 1); log(`${pname(me)}は${CARDS[id].name}を使った`);
+    buyProp(p, q, v); board.fx(st, q.name, 'plus');
+    sel.clear(); done = `${CARDS[id].name}で ${esc(q.name)}を ${fmt(v)} で買った（もとは ${fmt(q.price)}）`; render(); draw();
+  };
   const body = () => $('#modalBody');
   function draw() {
     [...sel].forEach(k => { if (list[k].owner >= 0) sel.delete(k); });
@@ -314,6 +326,11 @@ async function stationShop(p, st) {
     const meter = new Set(list.map(x => x.owner)).size === 1 && list[0].owner >= 0 ? `${list[0].owner === me ? '自分' : esc(G.players[list[0].owner].name)}が独占中（収益${RULE.MONO_MULT}倍）`
       : have ? `独占まであと${list.length - have}件` : `全${list.length}件そろえると独占で収益${RULE.MONO_MULT}倍`;
     const status = q.owner === me ? '自分の物件' : q.owner >= 0 ? `${esc(G.players[q.owner].name)}社長の物件` : q.price > p.money ? 'お金が足りない' : '売り出し中';
+    const discs = Object.keys(DISC).filter(id => p.cards.some(c => c.id === id));
+    const discRow = discs.length ? `<div class="si-cards"><span>手持ちのカードで買う</span>${discs.map(id => {
+      const why = q.owner >= 0 ? '売り出し中の物件をえらぶと使える' : discPrice(q, id) > p.money ? 'お金が足りない' : '';
+      return `<button class="gbtn disc" data-disc="${id}" ${why ? `disabled title="${why}"` : ''}><kbd>${DISC_KEY[id]}</kbd>${cardIcon(id)}${CARDS[id].name}<b>${q.owner < 0 ? `${DISC[id] === .5 ? '半額' : '10分の1'} ${fmt(discPrice(q, id))}` : ''}</b></button>`;
+    }).join('')}</div>` : '';
     body().innerHTML = `<div class="shop" style="--pc:${p.color}">
       <div class="shop-head"><span class="sh-st">${lmArt(n.name)}<span><b>${n.name}駅</b><small>${esc([n.city, n.basis].filter(Boolean).join('・'))}</small></span></span>
         <span class="sh-boss">${esc(p.name)}<small>社長</small></span><span class="sh-lbl">持ち金</span><strong class="sh-money ${p.money < 0 ? 'debt' : ''}">${fmt(p.money)}</strong></div>
@@ -322,7 +339,8 @@ async function stationShop(p, st) {
         <div class="si-name"><b>${esc(q.name)}</b><span>${catChip(q.cat)}${q.cat}物件${peakMonths(q) ? `（稼ぎどき ${peakMonths(q)}）` : ''}・${status}</span></div>
         <div class="si-yield">予想収益<span class="dots-line"></span><b>${fmt(q.price * q.rate / 100)}</b>！<small>（毎年3月の決算・${payback(q)}。独占なら${RULE.MONO_MULT}倍）</small></div>
         <div class="si-meta">${meter}　${free ? (bulk.length ? `まとめ買いなら ${bulk.length}件・${fmt(bulkSum)}${bulk.length === free && canMono(st, me) ? '<b>→ 独占できる！</b>' : ''}` : 'いまの所持金で買える物件はない') : '売り出し中の物件はない'}
-          ${sel.size ? `<br><b>えらんだ ${sel.size}件・${fmt(picked)}</b>（買ったあと ${fmt(p.money - picked)}）` : ''}</div>
+          ${sel.size ? `<br><b>えらんだ ${sel.size}件・${fmt(picked)}</b>（買ったあと ${fmt(p.money - picked)}）` : ''}${done ? `<br><b>${done}</b>` : ''}</div>
+        ${discRow}
       </div>
       <div class="shop-btns">
         <button class="gbtn" data-act="close"><kbd>Esc</kbd>やめる</button><span class="sp"></span>
@@ -337,6 +355,7 @@ async function stationShop(p, st) {
     b.querySelector('[data-act="buy"]').onclick = () => { if (canBuy(list[cur])) buyNow([list[cur]]); };
     b.querySelector('[data-act="bulk"]').onclick = () => buyNow(bulkPlan(p, st));
     const pk = b.querySelector('[data-act="picked"]'); if (pk) pk.onclick = () => buyNow([...sel].sort((a, c) => list[a].price - list[c].price).map(k => list[k]));
+    b.querySelectorAll('[data-disc]').forEach(x => { x.onclick = () => useDisc(x.dataset.disc); });
     b.querySelector('.srow.cur')?.scrollIntoView({ block: 'nearest' });
   }
   function togglePick(k) {
@@ -352,6 +371,8 @@ async function stationShop(p, st) {
       if (e.code === 'Space') { e.preventDefault(); togglePick(cur); return true; }
       if (e.key === 'm') { buyNow(bulkPlan(p, st)); return true; }
       if (e.key === 'p' && sel.size) { buyNow([...sel].sort((a, c2) => list[a].price - list[c2].price).map(k => list[k])); return true; }
+      const dk = Object.keys(DISC_KEY).find(id => DISC_KEY[id].toLowerCase() === e.key);
+      if (dk && p.cards.some(c => c.id === dk)) { useDisc(dk); return true; }
       return false;
     };
     draw();
@@ -386,7 +407,7 @@ function canUse(p, c) {
   if (d.kind === 'move' && c.fuel <= 0) return '燃料切れ（給油駅で満タンになる）';
   if (c.id === 'harai' && G.imp !== idx(p)) return 'ふぶき小僧が付いているときだけ使える';
   const i = idx(p), others = G.players.filter((_, j) => j !== i);
-  if (c.id === 'negiri' || c.id === 'kuchiki') return discountList(p, DISC[c.id]).length ? '' : '物件駅で、買える売り出し中の物件があるときに使う';
+  if (c.id === 'negiri' || c.id === 'kuchiki') return discountList(p, DISC[c.id]).length ? '' : '物件駅に止まると、買う画面で使える';
   if (c.id === 'shirotori') return props.some(q => q.st === p.pos && q.owner >= 0 && q.owner !== i) ? '' : 'ほかの人の物件がある駅で使う';
   if (c.id === 'meshiage' || c.id === 'tsubute') return others.some(q => q.cards.some(x => CARDS[x.id].kind !== 'junk')) ? '' : 'ほかの人がカードを持っていない';
   if (c.id === 'utsushi') return p.cards.some(x => x !== c && CARDS[x.id].kind !== 'junk') ? '' : '写せるカードを持っていない';

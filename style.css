@@ -174,7 +174,7 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 
 /* ===== サイコロ ===== */
 #dice { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(15, 20, 40, .35); pointer-events: none; }
-.dice-row { display: flex; gap: 18px; }
+.dice-row { display: flex; justify-content: center; gap: 18px; }
 .die { width: 86px; height: 86px; background: linear-gradient(145deg, #fff, #eee6d6); border-radius: 18px; box-shadow: 0 8px 0 #c9bba0, 0 16px 30px rgba(0, 0, 0, .35); display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 14px; }
 .die.rolling { animation: tumble .18s linear infinite; }
 .die.done { animation: land .35s cubic-bezier(.3, 1.6, .5, 1); }
@@ -569,6 +569,11 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .dots-line { flex: 0 1 140px; border-bottom: 3px dotted var(--ink2); margin: 0 4px; transform: translateY(-6px); }
 .si-yield b { font: 400 1.6rem var(--f-title); color: var(--aka); } .si-yield small { font-size: .8rem; color: var(--ink2); margin-left: 8px; }
 .si-meta { font-size: .85rem; font-weight: 700; color: var(--ink2); } .si-meta b { color: #c0396b; }
+.si-cards { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 2px; } .si-cards > span { font-size: .85rem; font-weight: 900; color: var(--ink2); }
+.gbtn.disc { height: 40px; padding: 0 14px 0 6px; font-size: .95rem; background: linear-gradient(180deg, #2e8b57, #1d6b40); }
+.gbtn.disc:hover:not(:disabled) { background: linear-gradient(180deg, #38a866, #237a4a); }
+.gbtn.disc img, .gbtn.disc .ic { width: 22px; height: 31px; object-fit: cover; border-radius: 3px; font-size: 20px; line-height: 31px; text-align: center; }
+.gbtn.disc b { font: 400 1.05rem var(--f-title); color: #ffe38a; margin-left: 2px; }
 .shop-btns { display: flex; gap: 10px; align-items: center; } .shop-btns .sp { flex: 1; }
 .gbtn { display: inline-flex; align-items: center; gap: 8px; height: 46px; padding: 0 20px 0 8px; border-radius: 12px; color: #fff; font: 900 1.05rem var(--f-body); background: rgba(12, 30, 72, .92); border: 2px solid rgba(255, 255, 255, .75); box-shadow: 0 3px 8px rgba(0, 0, 0, .3); }
 .gbtn:hover:not(:disabled) { background: #1f4fb0; }
