@@ -1,6 +1,7 @@
 // いしかわ鉄道すごろく：ゲームの進行と画面
 import { RULE, SEASON_OF, CATS, CARDS, CARD_TABLE, SHOPS, SQ, EVENTS, inNoto, snowZone, nodes, adj, props, byName, STATION_IDS, distFrom, reach, WARPS, HOME } from './data.js';
 import { createBoard } from './board3d.js';
+import { applyModels } from './models3d.js';
 import { createAudio } from './audio.js';
 
 const $ = s => document.querySelector(s);
@@ -1919,6 +1920,7 @@ async function resume() {
   $('#setup').hidden = true; $('#game').hidden = false;
   board = createBoard({ canvas: $('#board'), overlay: $('#overlay'), getViewRect: viewArea, onPick, onHover });
   const sq = store.get('quality', null); if (sq) board.setQuality(sq);
+  applyModels(board);   // Blender で作った模型（駅・木・家・名所・マス・線路・湖）
   board.setPlayers(G.players); G.players.forEach((p, i) => board.placeToken(i, p.pos));
   G.dist = distFrom(G.dest); board.setDest(G.dest); board.layoutSquares();
   bindTools(); render(); autoQuality(); board.setSeason(season()); fieldMusic();
@@ -1940,6 +1942,7 @@ async function start() {
   $('#setup').hidden = true; $('#game').hidden = false;
   board = createBoard({ canvas: $('#board'), overlay: $('#overlay'), getViewRect: viewArea, onPick, onHover });
   const sq = store.get('quality', null); if (sq) board.setQuality(sq);
+  applyModels(board);   // Blender で作った模型（駅・木・家・名所・マス・線路・湖）
   board.setPlayers(G.players);
   newDest();
   G.hist.push(G.players.map((_, i) => assets(i)));
