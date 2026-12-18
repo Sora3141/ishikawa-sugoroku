@@ -2049,7 +2049,8 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     const f = new THREE.Mesh(new THREE.ShapeGeometry(sh), lam('#d7263d', { side: THREE.DoubleSide })); f.position.set(.02, 1.08, 0); flag.add(f); }
   // Blender で一から作った旗（tools/blender/flag_mini.py → models/flag/flag_mini.glb）に中身を差しかえる。布は頂点を毎コマずらしてはためかせる。?flag=old で前の旗
   let flagCloth = null, flagNew = false;
-  if (new URLSearchParams(location.search).get('flag') !== 'old') new GLTFLoader().loadAsync(new URL('./models/flag/flag_mini.glb', import.meta.url).href).then(gltf => {
+  const FQ = new URLSearchParams(location.search).get('flag');
+  if (FQ !== 'old') new GLTFLoader().loadAsync(new URL('./models/flag/flag_mini.glb', import.meta.url).href).then(gltf => {
     const src = {}; gltf.scene.traverse(o => { if (o.isMesh) src[o.name] = o; });
     if (!src.SM_Pole || !src.SM_Cloth) throw new Error('部品が足りない');
     flag.clear();
@@ -2079,7 +2080,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   let destId = -1;
   function setDest(id) {
     destId = id; const n = nodes[id], [x, z] = W(n.gx, n.gy);
-    beam.position.set(x, LAND + 4.5, z); if (flagNew) { flag.position.set(x - .42, LAND + .26, z + .42); flag.scale.setScalar(1.2); }   // 新しい旗は台ごとホームの手前左のすみに立てる（駅舎は手前に建たない）
+    beam.position.set(x, LAND + 4.5, z); if (flagNew) { flag.position.set(x + (FQ === 'left' ? -.42 : .42), LAND + .26, z + .42); flag.scale.setScalar(1.2); }   // 新しい旗は台ごとホームの手前右のすみに立てる（駅舎は手前に建たない）。布は +x へなびくので、右のすみなら駅の外へ出て、着いた駒を隠さない。?flag=left で前の左のすみ
     else flag.position.set(x + .35, stTop(id) - .15, z + .1); destRing.position.set(x, LAND + .22, z);
     labels.forEach((l, k) => l.el.classList.toggle('dest', k === id));
   }
