@@ -367,7 +367,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   nbPolys.forEach(p => landMesh(p, .38, nbMat, '#86704f', .1));   // 県境で重なっても石川県が上になるよう、少し低く
 
   // 起伏の地面（高さのあるところだけ三角形を作る。ふもとは平らな陸と同じ色なので、つなぎ目は見えない）
-  const terrainGeo = new THREE.BufferGeometry(), tCol = new Float32Array(GW * GH * 3), tFor = new Float32Array(GW * GH), tUsed = new Uint8Array(GW * GH);
+  const terrainGeo = new THREE.BufferGeometry(), tCol = new Float32Array(GW * GH * 3), tFor = new Float32Array(GW * GH), tRockA = new Float32Array(GW * GH), tUsed = new Uint8Array(GW * GH);
   const tHaku = new Float32Array(GW * GH), tNb = new Float32Array(GW * GH), tSlope = new Float32Array(GW * GH), tNz = new Float32Array(GW * GH), tShade = new Float32Array(GW * GH), tNz2 = new Float32Array(GW * GH);
   {
     const pos = new Float32Array(GW * GH * 3), uv = new Float32Array(GW * GH * 2), idx = [];
@@ -392,6 +392,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     terrainGeo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     terrainGeo.setAttribute('color', new THREE.BufferAttribute(tCol, 3));
     terrainGeo.setAttribute('aForest', new THREE.BufferAttribute(tFor, 1));
+    terrainGeo.setAttribute('aRock', new THREE.BufferAttribute(tRockA, 1));
     terrainGeo.setIndex(idx); terrainGeo.computeVertexNormals();
   }
   // 森の木々を上から見た絵（灰色。頂点の色で季節の色になる）
@@ -407,12 +408,21 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     }
   }, [1, 1]);
   const terrainMat = new THREE.MeshLambertMaterial({ map: grassTex, vertexColors: true });
-  terrainMat.onBeforeCompile = sh => {   // 森のところは草の絵のかわりに木々の絵を使う
-    sh.uniforms.tForest = { value: forestTex };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aForest;\nvarying float vForest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvForest = aForest;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tForest;\nvarying float vForest;')
+  // 山の地面の絵：Blender で焼いた森（上から見た杉と広葉樹）と岩肌（tools/blender/mountain_tex.py → models/mountains/forest.png・rock.png）。
+  // 読めるまで（と ?mountains=old）は前の森の絵、岩肌は草の絵のまま
+  const forestU = { value: forestTex }, rockU = { value: grassTex }, rockOn = { value: 0 }, forestK = { value: 1.7 };
+  if (MT_NEW) {
+    const tl = new THREE.TextureLoader(), prep = t => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); return t; };
+    tl.load(new URL('./models/mountains/forest.png', import.meta.url).href, t => { forestU.value = prep(t); forestK.value = 1; });
+    tl.load(new URL('./models/mountains/rock.png', import.meta.url).href, t => { rockU.value = prep(t); rockOn.value = 1; });
+  }
+  terrainMat.onBeforeCompile = sh => {   // 森のところは草の絵のかわりに木々の絵、急な岩場は岩肌の絵を使う
+    sh.uniforms.tForest = forestU; sh.uniforms.tRock = rockU; sh.uniforms.uRockOn = rockOn; sh.uniforms.uForestK = forestK;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aForest;\nattribute float aRock;\nvarying float vForest;\nvarying float vRock;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvForest = aForest; vRock = aRock;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tForest;\nuniform sampler2D tRock;\nuniform float uRockOn;\nuniform float uForestK;\nvarying float vForest;\nvarying float vRock;')
       .replace('#include <map_fragment>', `#ifdef USE_MAP
-        vec4 sampledDiffuseColor = mix(texture2D(map, vMapUv), texture2D(tForest, vMapUv * 1.7) * 1.15, vForest);
+        vec4 sampledDiffuseColor = mix(texture2D(map, vMapUv), texture2D(tForest, vMapUv * uForestK) * 1.15, vForest);   // 森の絵 1 枚 ＝ 前は 3.5、新しい絵は 6 ワールド単位（樹冠を盤の木と同じくらいに）
+        sampledDiffuseColor = mix(sampledDiffuseColor, texture2D(tRock, vMapUv * 3.0), vRock * uRockOn);
         diffuseColor *= sampledDiffuseColor;
       #endif`);
   };
@@ -449,8 +459,9 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
     geo.setAttribute('aForest', new THREE.BufferAttribute(new Float32Array(nv), 1));
+    geo.setAttribute('aRock', new THREE.BufferAttribute(new Float32Array(nv), 1));
     geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeVertexNormals();
-    const nrm = geo.attributes.normal.array, col = geo.attributes.color.array, forA = geo.attributes.aForest.array;
+    const nrm = geo.attributes.normal.array, col = geo.attributes.color.array, forA = geo.attributes.aForest.array, rockA = geo.attributes.aRock.array;
     const Lw = [-.55, 1, -.65], ll = Math.hypot(...Lw);
     const shadeF = new Float32Array(nv), steep = new Float32Array(nv), upN = new Float32Array(nv);
     for (let i = 0; i < nv; i++) {
@@ -475,15 +486,15 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
       for (let i = 0; i < nv; i++) {
         const gx = gxy[i * 2], gy = gxy[i * 2 + 1], h = hv[i];
         let fo = colAt(gx, gy); c.setRGB(rgb[0], rgb[1], rgb[2]);
-        const rw = steep[i] * smooth(.5, 1.6, h) * .75;
+        const rw = Math.max(steep[i] * smooth(.5, 1.6, h) * .75, smooth(3.3, 4.1, h) * (.55 + .4 * steep[i]));   // 急な斜面と、白山の森林限界より上は岩場
         c.lerp(rock, rw);
         const hk = tri(tHaku, gx, gy), sw = smooth(L.snow - .25 - .7 * hk, L.snow + .2 - .7 * hk, h) * (s === '冬' ? 1 : hk) * smooth(.25, .6, upN[i]);   // 白山は低いところまで雪が残る
         c.lerp(snow, sw);
         const v = shadeF[i] * ao[i];
         col[i * 3] = c.r * v; col[i * 3 + 1] = c.g * v; col[i * 3 + 2] = c.b * v;
-        forA[i] = fo * (1 - rw) * (1 - sw * .85);
+        forA[i] = fo * (1 - rw) * (1 - sw * .85); rockA[i] = Math.min(1, rw * 1.5) * (1 - sw);
       }
-      geo.attributes.color.needsUpdate = true; geo.attributes.aForest.needsUpdate = true;
+      geo.attributes.color.needsUpdate = true; geo.attributes.aForest.needsUpdate = true; geo.attributes.aRock.needsUpdate = true;
     };
     paintMountains(season);
     const mesh = shadowy(new THREE.Mesh(geo, terrainMat)); mesh.name = 'Mountains';
@@ -512,12 +523,12 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
       c.lerp(rock, smooth(.8, 1.5, tSlope[k]) * smooth(.5, 1.5, h) * .7);
       const sw = smooth(L.snow - .25, L.snow + .2, h + (nz - .5) * .5) * smooth(0, .15, h) * (s === '冬' ? 1 : tHaku[k]), rw = smooth(.8, 1.5, tSlope[k]) * smooth(.5, 1.5, h);
       c.lerp(snow, sw);
-      tFor[k] = Math.min(1, fw * 1.15) * (1 - sw * .85) * (1 - rw * .6);
+      tFor[k] = Math.min(1, fw * 1.15) * (1 - sw * .85) * (1 - rw * .6); tRockA[k] = Math.min(1, rw * 1.3) * (1 - sw);
       c.lerp(dull, tNb[k] * .3 * smooth(0, .3, h));   // 隣の県の山は少しくすませる
       const v = (1 + (nz - .5) * .16 * smooth(0, .2, h)) * tShade[k];
       tCol[k * 3] = c.r * v; tCol[k * 3 + 1] = c.g * v; tCol[k * 3 + 2] = c.b * v;
     }
-    terrainGeo.attributes.color.needsUpdate = true; terrainGeo.attributes.aForest.needsUpdate = true;
+    terrainGeo.attributes.color.needsUpdate = true; terrainGeo.attributes.aForest.needsUpdate = true; terrainGeo.attributes.aRock.needsUpdate = true;
     paintMountains?.(s);
   }
 
