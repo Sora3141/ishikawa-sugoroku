@@ -1,0 +1,50 @@
+{
+ "tris": {
+  "SM_Body_Cloth": 1636,
+  "SM_Body_Straw": 4372,
+  "SM_Head_Cloth": 3836,
+  "SM_Head_Straw": 5812,
+  "SM_Head_Face": 960,
+  "SM_ArmL_Cloth": 772,
+  "SM_ArmR_Cloth": 772
+ },
+ "height": 0.535,
+ "total_tris": 18160,
+ "pivots": {
+  "SM_Body_Cloth": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "SM_Body_Straw": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "SM_Head_Cloth": [
+   0.0,
+   0.5,
+   -0.0
+  ],
+  "SM_Head_Straw": [
+   0.0,
+   0.5,
+   -0.0
+  ],
+  "SM_Head_Face": [
+   0.0,
+   0.5,
+   -0.0
+  ],
+  "SM_ArmL_Cloth": [
+   0.15,
+   0.45,
+   0.035
+  ],
+  "SM_ArmR_Cloth": [
+   -0.15,
+   0.45,
+   0.035
+  ]
+ }
+}
