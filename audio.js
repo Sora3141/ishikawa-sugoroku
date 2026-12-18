@@ -1,5 +1,8 @@
 // いしかわ鉄道すごろく：音（BGM・ジングル・効果音）
-// 音源ファイルは使わず、Web Audio でその場で鳴らす。曲はすべてこのゲームのオリジナル。
+// 曲はすべてこのゲームのオリジナル。楽譜（下の SONGS・JINGLES）は2通りに使う：
+//   ① tools/audio_build.mjs が MIDI にして、GarageBand の楽器の音で audio/ の音のファイルに書き出す（ふだんはこちらを鳴らす）
+//   ② 音のファイルが無い・読めないときは、Web Audio の合成音でその場で鳴らす（今までどおり）
+// 楽譜を直したら tools/audio_build.mjs を動かして、音のファイルも作り直すこと。
 //
 // 楽譜の書き方（1文字の区切りが8分音符1つ）
 //   e5 = ミ（5オクターブ目）、f#5・bb4 のように #・b も書ける。 - = 前の音をのばす  . = 休み  | = 小節線（読み飛ばす）
@@ -177,6 +180,10 @@ export function createAudio(store) {
   let ctx = null, meter, master, bgmBus, duck, jglBus, sfxBus, noiseBuf;
   let want = null, cur = null, timer = null, jEnd = 0, jGain = null;
   const compiled = {};
+  // 音のファイル（audio/manifest.json）。man: undefined=読み込み中 / null=無い・読めない（合成音で鳴らす）
+  const BASE = new URL('./audio/', import.meta.url);
+  let man;
+  const bufs = {}, loading = {};   // 'bgm/title' → AudioBuffer | 'loading' | 'fail'（loading は読み込みの Promise）
   const song = (table, name) => (compiled[(table === JINGLES ? 'j:' : '') + name] ??= compile(table[name]));
   const ready = () => ctx && ctx.state === 'running' && conf.on;
 
@@ -192,6 +199,33 @@ export function createAudio(store) {
     const d = noiseBuf.getChannelData(0); for (let k = 0; k < d.length; k++) d[k] = Math.random() * 2 - 1;
     applyVol();
     document.addEventListener('visibilitychange', () => { if (document.hidden) ctx.suspend(); else if (conf.on) ctx.resume().then(sync); });
+    loadManifest();
+  }
+  // ---- 音のファイル ----
+  function loadManifest() {
+    fetch(new URL('manifest.json', BASE)).then(r => r.ok ? r.json() : null).catch(() => null).then(async m => {
+      man = m && typeof m === 'object' ? m : null;
+      if (ctx && ctx.state === 'running') sync();
+      if (!man) return;
+      // 小さい音（効果音・ジングル）から先に、曲は鳴らしたい順に、1つずつ読んでおく
+      const order = [...Object.keys(man.sfx || {}).map(n => ['sfx', n]), ...Object.keys(man.jingle || {}).map(n => ['jingle', n]),
+        ...[want, 'title', 'spring', 'roulette', 'summer', 'autumn', 'winter', 'imp', 'storm', 'kessan', 'final'].filter(n => n && man.bgm?.[n]).map(n => ['bgm', n])];
+      for (const [kind, name] of order) { loadFile(kind, name); await loading[kind + '/' + name]; }
+    });
+  }
+  // 読み込み済みなら AudioBuffer を返す。まだなら読みはじめて null（曲は、読み終わると鳴らしなおす）
+  function loadFile(kind, name) {
+    const e = man?.[kind]?.[name], key = kind + '/' + name;
+    if (!e || !ctx) return null;
+    const b = bufs[key];
+    if (b instanceof AudioBuffer) return b;
+    if (b === undefined) {
+      bufs[key] = 'loading';
+      loading[key] = fetch(new URL(e.file.replace(/^audio\//, ''), BASE)).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+        .then(a => ctx.decodeAudioData(a)).then(buf => { bufs[key] = buf; }).catch(() => { bufs[key] = 'fail'; })
+        .then(() => { if (kind === 'bgm' && want === name && cur?.name !== name && ctx.state === 'running') sync(); });
+    }
+    return null;
   }
   function applyVol() {
     if (!ctx) return;
@@ -273,8 +307,20 @@ export function createAudio(store) {
   // ---- BGM（少し先まで予約しながら、くり返し鳴らす） ----
   function startSong(name) {
     stopSong();
-    if (!name || !ready() || conf.bgm <= 0) return;
-    const s = song(SONGS, name), g = ctx.createGain(), t = Math.max(ctx.currentTime + .08, jEnd - .15);   // ジングルの最中なら終わってから
+    if (!name || !ready() || conf.bgm <= 0 || !SONGS[name]) return;
+    if (man === undefined) return;   // ファイルの一覧を読んでいる最中。読み終わると sync() が呼ばれる
+    const e = man?.bgm?.[name], g = ctx.createGain(), t = Math.max(ctx.currentTime + .08, jEnd - .15);   // ジングルの最中なら終わってから
+    if (e) {
+      const b = loadFile('bgm', name);
+      if (!b && bufs['bgm/' + name] !== 'fail') return;   // 読み込み中。読み終わったら鳴らす
+      if (b) {   // 音のファイルを輪にして鳴らす（長さはぴったり1周ぶん）
+        g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(1, t + .4); g.connect(bgmBus);
+        const src = ctx.createBufferSource(); src.buffer = b; src.loop = true; src.loopStart = 0; src.loopEnd = b.duration; src.connect(g); src.start(t);
+        cur = { name, g, src, file: true };
+        return;
+      }
+    }
+    const s = song(SONGS, name);   // 合成音
     g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(s.vol, t + .4); g.connect(bgmBus);
     cur = { name, s, g, step: 0, t };
     timer = setInterval(pump, 30); pump();
@@ -282,13 +328,14 @@ export function createAudio(store) {
   function stopSong() {
     clearInterval(timer); timer = null;
     if (!cur) return;
-    const { g } = cur, t = ctx.currentTime;
+    const { g, src } = cur, t = ctx.currentTime;
     g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(.0001, t + .45);
+    try { src?.stop(t + .5); } catch { /* もう止まっている */ }
     setTimeout(() => g.disconnect(), 700);
     cur = null;
   }
   function pump() {
-    if (!cur || ctx.state !== 'running') return;
+    if (!cur || cur.file || ctx.state !== 'running') return;
     const { s } = cur, now = ctx.currentTime;
     if (cur.t < now - .05) cur.t = now + .03; // 止まっていたあとは、まとめて鳴らさずに今から
     while (cur.t < now + .15) {
@@ -336,17 +383,26 @@ export function createAudio(store) {
     bgm(name) { want = name; if (ctx) sync(); },
     jingle(name) {
       if (!ready() || conf.bgm <= 0 || !JINGLES[name]) return 0;
-      const s = song(JINGLES, name), t = ctx.currentTime + .03, len = s.len * s.dt;
+      const b = loadFile('jingle', name), t = ctx.currentTime + .03;   // ファイルがまだ読めていなければ合成音で
+      const s = b ? null : song(JINGLES, name), len = b ? b.duration : s.len * s.dt;
       // 前のジングルが残っていたら、すぐ消して重ねない
       if (jGain && t < jEnd) { const old = jGain; old.gain.setTargetAtTime(.0001, t, .04); setTimeout(() => old.disconnect(), 400); }
-      jGain = ctx.createGain(); jGain.gain.value = s.vol; jGain.connect(jglBus); jEnd = t + len + .3;
-      for (let k = 0; k < s.len; k++) for (const e of s.ev[k]) playEv(e, t + k * s.dt, s.dt, jGain);
+      jGain = ctx.createGain(); jGain.gain.value = s ? s.vol : 1; jGain.connect(jglBus); jEnd = t + len + .3;
+      if (b) { const src = ctx.createBufferSource(); src.buffer = b; src.connect(jGain); src.start(t); }
+      else for (let k = 0; k < s.len; k++) for (const e of s.ev[k]) playEv(e, t + k * s.dt, s.dt, jGain);
       duck.gain.cancelScheduledValues(t); duck.gain.setTargetAtTime(.18, t, .04); duck.gain.setTargetAtTime(1, t + len + .2, .35);
       return len;
     },
     sfx(name) {
       if (!ready() || conf.sfx <= 0) return;
-      try { SFX[name]?.(sfxBus, ctx.currentTime + .005); } catch { /* 鳴らせなくても進める */ }
+      try {
+        const b = loadFile('sfx', name);
+        if (b) {   // 音のファイル。同じ音のくり返しが単調にならないよう、少しだけ高さを変える
+          const src = ctx.createBufferSource(), r = man.sfx[name].rate;
+          src.buffer = b; if (r) src.playbackRate.value = r[0] + Math.random() * (r[1] - r[0]);
+          src.connect(sfxBus); src.start(ctx.currentTime + .005);
+        } else SFX[name]?.(sfxBus, ctx.currentTime + .005);
+      } catch { /* 鳴らせなくても進める */ }
     },
     set(k, v) { conf[k] = v; store.set('audio', conf); applyVol(); if (ctx) { if (k === 'on' && v) unlock(); sync(); } },
   };

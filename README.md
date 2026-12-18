@@ -20,6 +20,21 @@ XS=1.4 python3 tools/geoterrain.py   # 県境・湖の形 → tools/terrain.json
 S=2.6 python3 tools/buildmap.py      # places/*.json と terrain.json → map.js
 ```
 
+## 音
+
+BGM・ジングルの楽譜は `audio.js` の先頭に文字で書いてある（効果音の楽譜は `tools/audio_build.mjs`）。
+これを MIDI にして、GarageBand（Logic）の楽器の音と、Apple の GM 音源で音のファイル（`audio/`）に書き出す。
+ゲームは音のファイルを鳴らし、無い音・読めない音は Web Audio の合成音で鳴らす。
+
+```bash
+node tools/audio_build.mjs                  # 全部つくる（Mac が要る。swiftc・afconvert・GarageBand の音源を使う）
+node tools/audio_build.mjs title spring     # 曲名・効果音名を選ぶ
+node tools/audio_build.mjs --stems title    # 楽器ごとの音の大きさ（バランス確認）
+```
+
+`audio/midi/*.mid` は GarageBand で開ける（楽器を替えて書き出し直せる）。`tools/audition.html` はブラウザで聴くための一覧。
+音づくりのうち、楽器の割り当ては `tools/audio_build.mjs` の `DEFAULT`・`STYLE`、ドラムは `KITS`・`SONG_KIT`。
+
 ## 使っているもの
 
 - [three.js](https://threejs.org/)（MIT License、`vendor/three-LICENSE.txt`）
