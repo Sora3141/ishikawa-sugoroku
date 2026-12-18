@@ -7,13 +7,14 @@
 //   tracks  ... 楽器。MIDI のトラックと同じ順。{kind, path|program, gain(dB), pan}
 //                kind = exs（GarageBand/Logic の .exs）| dls（Apple の GM 音源の音色）| dlsdrum（GM のドラム）
 //                     | hits（楽器を持たず、下の hits の単発の音で鳴らす。ドラムなど。MIDI には空きトラックを残す）
-//   hits    ... 単発の音を並べる。{t（秒）, file（AIFF/WAV）, gain（dB）, pan}
+//   hits    ... 単発の音を並べる。{t（秒）, file（AIFF/WAV）, gain（dB）, pan, len, fade}
 //   seconds ... 曲の長さ（秒）。loop=true なら、この長さでぴったり輪になる
 //   tail    ... 曲が終わったあとの余韻（秒）。loop=true なら先頭に折りたたんで重ねる
 //   loop    ... true で輪にする
 //   reverb  ... 全体にかけるリバーブの量（0〜100）
 //   targetDb... 音の大きさのめやす（平均、dBFS。既定 -20）
 //   sampleRate, peakDb（これ以上は上げない。既定 -1）
+//   measureSec ... 大きさを測る範囲（先頭からの秒数。既定は全部）
 //   （結果の rmsDbBefore は、大きさをそろえる前の平均。楽器の音量の測定に使う）
 import Foundation
 import AVFoundation
@@ -31,7 +32,8 @@ struct Hit: Decodable {
     var file: String
     var gain: Float?
     var pan: Float?
-    var len: Double?   // 先頭からこの秒数だけ使い、ごく短く消す（長い余韻を切りたいとき）
+    var len: Double?   // 先頭からこの秒数のあと、手で押さえたように小さくして消す（長い余韻を切りたいとき）
+    var fade: Double?  // len のあと、-60dB まで小さくする秒数（既定 max(0.08, len×1.5)）
 }
 struct Job: Decodable {
     var hits: [Hit]?
@@ -45,6 +47,7 @@ struct Job: Decodable {
     var targetDb: Double?
     var peakDb: Double?
     var sampleRate: Double?
+    var measureSec: Double?   // 大きさをそろえるとき、先頭からこの秒数だけで測る（余韻をのばしても大きさが変わらないように）
 }
 
 func fail(_ m: String) -> Never { FileHandle.standardError.write(Data((m + "\n").utf8)); exit(1) }
@@ -110,8 +113,32 @@ do { try engine.start() } catch { fail("エンジンを始められない: \(err
 seq.prepareToPlay()
 do { try seq.start() } catch { fail("シーケンサーを始められない: \(error)") }
 
+// 単発の音（ドラムなど）は先に読んで、使う長さを決めておく（書き出しの枠からはみ出して切れないように）
+var cache: [String: ([Float], [Float])] = [:]
+func load(_ path: String) -> ([Float], [Float])? {
+    if let c = cache[path] { return c }
+    guard let f = try? AVAudioFile(forReading: URL(fileURLWithPath: path)),
+          let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length)) else { return nil }
+    guard (try? f.read(into: b)) != nil, abs(f.processingFormat.sampleRate - sr) < 1 else { return nil }
+    let n = Int(b.frameLength), a = b.floatChannelData![0]
+    let l = Array(UnsafeBufferPointer(start: a, count: n))
+    let r = f.processingFormat.channelCount > 1 ? Array(UnsafeBufferPointer(start: b.floatChannelData![1], count: n)) : l
+    cache[path] = (l, r); return (l, r)
+}
+// len のあとは指数で小さくする（fade 秒で -60dB）。8ミリ秒でぷつっと切ると、途中で途切れたように聞こえる
+func hitShape(_ h: Hit, _ count: Int) -> (cut: Int, hold: Int, fade: Int) {
+    guard let len = h.len else { return (count, count, 0) }
+    let hold = min(count, Int(len * sr)), fade = Int((h.fade ?? max(0.08, len * 1.5)) * sr)
+    return (min(count, hold + fade), hold, max(1, fade))
+}
+var hitEnd = 0.0
+for h in job.hits ?? [] {
+    guard let (hl, _) = load(h.file) else { fail("単発の音を読めない（または 44.1kHz でない）: \(h.file)") }
+    hitEnd = max(hitEnd, h.t + Double(hitShape(h, hl.count).cut) / sr)
+}
+
 let tail = job.tail ?? 2.0
-let total = Int((job.seconds + tail) * sr)
+let total = Int(max(job.seconds + tail, job.loop == true ? 0 : hitEnd + 0.05) * sr)
 var L = [Float](repeating: 0, count: total), R = [Float](repeating: 0, count: total)
 let buf = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: 4096)!
 var pos = 0
@@ -132,25 +159,15 @@ seq.stop()
 engine.stop()
 
 // 単発の音（ドラムなど）を重ねる
-var cache: [String: ([Float], [Float])] = [:]
-func load(_ path: String) -> ([Float], [Float])? {
-    if let c = cache[path] { return c }
-    guard let f = try? AVAudioFile(forReading: URL(fileURLWithPath: path)),
-          let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length)) else { return nil }
-    guard (try? f.read(into: b)) != nil, abs(f.processingFormat.sampleRate - sr) < 1 else { return nil }
-    let n = Int(b.frameLength), a = b.floatChannelData![0]
-    let l = Array(UnsafeBufferPointer(start: a, count: n))
-    let r = f.processingFormat.channelCount > 1 ? Array(UnsafeBufferPointer(start: b.floatChannelData![1], count: n)) : l
-    cache[path] = (l, r); return (l, r)
-}
 for h in job.hits ?? [] {
     guard let (hl, hr) = load(h.file) else { fail("単発の音を読めない（または 44.1kHz でない）: \(h.file)") }
     let g = Float(pow(10, Double(h.gain ?? 0) / 20)), th = (Double(max(-1, min(1, h.pan ?? 0))) + 1) * .pi / 4
     let gl = g * Float(cos(th) * 2.0.squareRoot()), gr = g * Float(sin(th) * 2.0.squareRoot())   // 中央で等しく（0dB）
     let at = Int(h.t * sr)
-    let cut = h.len != nil ? min(hl.count, Int(h.len! * sr)) : hl.count, fade = max(1, min(cut, Int(0.008 * sr)))
+    let (cut, hold, fade) = hitShape(h, hl.count), tiny = Int(0.004 * sr)
     for q in 0..<cut where at + q >= 0 && at + q < total {
-        let f: Float = q >= cut - fade ? Float(cut - q) / Float(fade) : 1
+        var f: Float = q < hold ? 1 : Float(pow(10, -3 * Double(q - hold) / Double(fade)))   // -60dB まで指数で
+        if q >= cut - tiny && cut < hl.count { f *= Float(cut - q) / Float(tiny) }   // 最後の 4ミリ秒（もう -55dB より小さい）だけ0へ
         L[at + q] += hl[q] * gl * f; R[at + q] += hr[q] * gr * f
     }
 }
@@ -163,19 +180,23 @@ if job.loop == true {
     while i < total { L[j % N] += L[i]; R[j % N] += R[i]; i += 1; j += 1 }
     n = N
 } else {
-    // 終わりの静けさを切り、ごく短く消す
+    // 終わりの静けさを切り、ごく短く消す。小さい音でも余韻を残すよう、いちばん大きいところから -62dB を下回るまでは切らない
+    var pk: Float = 0
+    for q in 0..<n { pk = max(pk, abs(L[q]), abs(R[q])) }
+    let quiet = min(Float(0.0005), pk * Float(pow(10, -62.0 / 20)))
     var last = n - 1
-    while last > 0 && max(abs(L[last]), abs(R[last])) < 0.0005 { last -= 1 }
+    while last > 0 && max(abs(L[last]), abs(R[last])) < quiet { last -= 1 }
     n = min(n, last + Int(0.05 * sr))
     let f = min(n, Int(0.04 * sr))
     for k in 0..<f { let g = Float(k) / Float(f); L[n - 1 - k] *= g; R[n - 1 - k] *= g }
 }
 
 // 大きさをそろえる（音のあるところだけの平均）
-let w = max(64, min(Int(0.1 * sr), n / 4))   // 短い音では窓も短く
+let nm = job.measureSec != nil ? min(n, Int(job.measureSec! * sr)) : n
+let w = max(64, min(Int(0.1 * sr), nm / 4))   // 短い音では窓も短く
 var sum = 0.0, cnt = 0, peak: Float = 0
 var k = 0
-while k + w <= n {
+while k + w <= nm {
     var p = 0.0
     for q in k..<(k + w) { p += Double(L[q] * L[q] + R[q] * R[q]) / 2 }
     p /= Double(w)

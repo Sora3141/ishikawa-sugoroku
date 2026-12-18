@@ -108,7 +108,7 @@
  "sfx": {
   "ui": {
    "file": "audio/sfx/ui.m4a",
-   "sec": 0.12,
+   "sec": 0.196,
    "rate": [
     0.96,
     1.06
@@ -116,15 +116,15 @@
   },
   "tick": {
    "file": "audio/sfx/tick.m4a",
-   "sec": 0.093
+   "sec": 0.122
   },
   "flap": {
    "file": "audio/sfx/flap.m4a",
-   "sec": 0.123
+   "sec": 0.16
   },
   "dice": {
    "file": "audio/sfx/dice.m4a",
-   "sec": 0.14,
+   "sec": 0.229,
    "rate": [
     0.9,
     1.15
@@ -132,15 +132,15 @@
   },
   "diceStop": {
    "file": "audio/sfx/diceStop.m4a",
-   "sec": 1.14
+   "sec": 1.614
   },
   "step": {
    "file": "audio/sfx/step.m4a",
-   "sec": 0.245
+   "sec": 0.342
   },
   "roll": {
    "file": "audio/sfx/roll.m4a",
-   "sec": 0.12,
+   "sec": 0.196,
    "rate": [
     0.9,
     1.12
@@ -148,27 +148,27 @@
   },
   "cymbal": {
    "file": "audio/sfx/cymbal.m4a",
-   "sec": 0.7
+   "sec": 1.767
   },
   "coin": {
    "file": "audio/sfx/coin.m4a",
-   "sec": 1.07
+   "sec": 2.09
   },
   "lose": {
    "file": "audio/sfx/lose.m4a",
-   "sec": 1.29
+   "sec": 2.672
   },
   "card": {
    "file": "audio/sfx/card.m4a",
-   "sec": 1.05
+   "sec": 2.311
   },
   "buy": {
    "file": "audio/sfx/buy.m4a",
-   "sec": 1.193
+   "sec": 1.468
   },
   "start": {
    "file": "audio/sfx/start.m4a",
-   "sec": 1.11
+   "sec": 2.096
   }
  }
 }

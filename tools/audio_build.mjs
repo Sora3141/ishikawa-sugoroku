@@ -87,13 +87,14 @@ const hitsFile = (kitName, k, i) => { const v = KITS[kitName][k]; return v[i % v
 // ---------- 効果音の楽譜（音の長さは秒）。楽器の音がしやすいものだけ。雪・風・ひゅっ・ぽん は今までの合成音のまま ----------
 const SFX = {
   ui:       { db: 0, hits: [{ t: 0, k: 'w', db: -11, len: .07 }], rate: [.96, 1.06] },
-  tick:     { db: 0, hits: [{ t: 0, k: 'h', db: -10, len: .05 }] },
+  tick:     { db: 0, hits: [{ t: 0, k: 'h', i: 1, db: -10, len: .05 }] },   // 2番目のハイハット（1番目は47ミリ秒で、消えきる前に終わる）
   flap:     { db: 0, hits: [{ t: 0, k: 'w', db: -8, len: .05 }, { t: .03, k: 'h', db: -9, len: .05 }] },
   dice:     { db: -8, hits: [{ t: 0, k: 'w', db: -6, len: .09 }], rate: [.9, 1.15] },
   diceStop: { db: -4, hits: [{ t: 0, k: 'k', db: -6 }], notes: [{ t: .08, m: 79, d: .15, src: 'marimba', v: 100 }, { t: .14, m: 84, d: .4, src: 'marimba', v: 105 }] },
   step:     { db: -18, hits: [{ t: 0, k: 't', db: -10, len: .12 }, { t: .075, k: 't', db: -13, i: 1, len: .12 }] },
   roll:     { db: -14, hits: [{ t: 0, k: 'w', db: -12, len: .07 }], rate: [.9, 1.12] },
-  cymbal:   { db: -6, hits: [{ t: 0, k: 'o', db: -2 }] },
+  // 決算・順位の発表。生ドラムの組（Silverlake）の長いシンバルを、1.2秒から1秒かけて自然に小さくする（Indie Disco のは0.7秒で途切れる）
+  cymbal:   { db: -6, hits: [{ t: 0, k: 'o', db: -2, file: `${UB}Drum Machine Designer/Silverlake GB/Crash_Silverlake_GB.aif`, len: 1.2, fade: 1 }] },
   coin:     { db: -6, notes: [{ t: 0, m: 83, d: .07, src: 'glock', v: 104 }, { t: .07, m: 88, d: .4, src: 'glock', v: 110 }] },
   lose:     { db: -8, notes: [{ t: 0, m: 55, d: .12, src: 'trombones', v: 96 }, { t: .12, m: 51, d: .12, src: 'trombones', v: 96 }, { t: .24, m: 48, d: .45, src: 'trombones', v: 100 }] },
   card:     { db: -4, notes: [76, 79, 83, 88].map((m, k) => ({ t: k * .05, m, d: .3, src: 'celesta', v: 96 })) },
@@ -134,7 +135,7 @@ function fromSfx(name, def) {
   const rnd = mulberry(hash('sfx' + name)), tracks = new Map();
   for (const n of def.notes || []) { if (!tracks.has(n.src)) tracks.set(n.src, { role: 'lead', inst: n.src, src: n.src, notes: [] }); tracks.get(n.src).notes.push({ t: n.t, d: n.d, m: n.m, v: n.v ?? 100 }); }
   const last = Math.max(0, ...(def.notes || []).map(n => n.t + n.d), ...(def.hits || []).map(h => h.t));
-  return { kind: 'sfx', name, bpm: 120, beats: 4, seconds: last, loop: false, tracks: [...tracks.values()], hits: (def.hits || []).map(h => ({ t: h.t, k: h.k, i: h.i || 0, db: h.db, len: h.len })), kit: 'indie', rnd, rate: def.rate, db: def.db || 0 };
+  return { kind: 'sfx', name, bpm: 120, beats: 4, seconds: last, loop: false, tracks: [...tracks.values()], hits: (def.hits || []).map(h => ({ t: h.t, k: h.k, i: h.i || 0, db: h.db, len: h.len, fade: h.fade, file: h.file })), kit: 'indie', rnd, rate: def.rate, db: def.db || 0 };
 }
 
 // ---------- MIDI ----------
@@ -181,14 +182,16 @@ function jobOf(sc, wav, { only, gains } = {}) {
     tracks.push({ kind: 'hits' });
     if (only == null || only === 'drums') hits = sc.hits.map(h => {
       const db = (h.db ?? ((HIT_DB[h.k] ?? -6) + ((h.k === 'h' && h.step % 2 === 1) ? -3.5 : 0))) + (sc.rnd() - .5) * 2.4;
-      return { t: h.t, file: hitsFile(sc.kit, h.k, h.i ?? 0), gain: db + (only == null ? gains?.drums ?? 0 : 0), len: h.len, pan: h.k === 'h' ? .25 : h.k === 'j' ? -.3 : 0 };
+      return { t: h.t, file: h.file || hitsFile(sc.kit, h.k, h.i ?? 0), gain: db + (only == null ? gains?.drums ?? 0 : 0), len: h.len, fade: h.fade, pan: h.k === 'h' ? .25 : h.k === 'j' ? -.3 : 0 };
     });
   }
   const mid = path.join(TMP, `${sc.kind}-${sc.name}.mid`);
   fs.writeFileSync(mid, midiOf(sc));
   const js = path.join(TMP, `${sc.kind}-${sc.name}.json`);
   const target = (sc.kind === 'bgm' ? -17 : sc.kind === 'jingle' ? -17 : -18) + (sc.db || 0);
-  fs.writeFileSync(js, JSON.stringify({ midi: mid, out: wav, tracks, hits, seconds: Math.max(sc.seconds, .1), tail: sc.loop ? 2.5 : (sc.kind === 'sfx' ? .6 : 1.6), loop: sc.loop, reverb: sc.kind === 'bgm' ? 9 : 8, targetDb: target }));
+  // 効果音の余韻は3秒まで書いて、静かになったところで切る（0.6秒の枠だと鳴っている途中で切れていた）。大きさは前と同じ範囲（音＋0.6秒）で測る
+  const seconds = Math.max(sc.seconds, .1), sfx = sc.kind === 'sfx';
+  fs.writeFileSync(js, JSON.stringify({ midi: mid, out: wav, tracks, hits, seconds, tail: sc.loop ? 2.5 : (sfx ? 3 : 1.6), loop: sc.loop, reverb: sc.kind === 'bgm' ? 9 : 8, targetDb: target, ...(sfx ? { measureSec: seconds + .6 } : {}) }));
   return js;
 }
 // 楽器ごとに単独で鳴らして平均の大きさを測る
