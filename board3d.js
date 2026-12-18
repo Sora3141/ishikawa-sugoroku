@@ -84,7 +84,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     seed = 13; x.fillStyle = '#f1f1f1'; x.fillRect(0, 0, w, h);
     for (let i = 0; i < 46; i++) {
       const y0 = rand() * h, a = .05 + rand() * .12; x.strokeStyle = `rgba(70,35,10,${a})`; x.lineWidth = .6 + rand() * 1.8;
-      x.beginPath(); for (let px = 0; px <= w; px += 16) x.lineTo(px, y0 + Math.sin(px / 60 + i) * 2.5); x.stroke();
+      x.beginPath(); for (let px = 0; px <= w; px += 16) x.lineTo(px, y0 + Math.sin(px / w * Math.PI * 4 + i) * 2.5); x.stroke();   // うねりは絵の幅でちょうど 2 回。左右のはしがつながるので、並べてもつなぎ目が出ない
     }
   }, [3, 1]);
   const stripeTex = canvasTex(64, 64, (x, w, h) => {
