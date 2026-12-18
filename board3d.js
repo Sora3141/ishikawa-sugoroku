@@ -166,9 +166,9 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   const tray = new THREE.Mesh(box(TW + 2, 2, TD + 2), [wood('#7a4c2a'), wood('#7a4c2a'), wood('#9b6a3e'), wood('#5c381d'), wood('#8a5a32'), wood('#8a5a32')]);
   tray.position.set(TCX, -1.4, TCZ); scene.add(tray);
   {  // 台のふち（額縁）と、手前の真ちゅうの銘板
-    const RIM = 1.1, rimMat = wood('#a87444');
+    const RIM = 1.1, rimMat = wood('#a87444'), oldRim = [];
     [[TCX, tz0 - RIM / 2 + .5, TW + 2.2, RIM], [TCX, tz1 + RIM / 2 - .5, TW + 2.2, RIM], [tx0 - RIM / 2 + .5, TCZ, RIM, TD], [tx1 + RIM / 2 - .5, TCZ, RIM, TD]].forEach(([x, z, w, d]) => {
-      const m = new THREE.Mesh(box(w, 1.3, d), rimMat); m.position.set(x, -.15, z); scene.add(m);
+      const m = new THREE.Mesh(box(w, 1.3, d), rimMat); m.position.set(x, -.15, z); scene.add(m); oldRim.push(m);
     });
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.1), new THREE.MeshPhongMaterial({ shininess: 80, specular: '#fff3c0', map: canvasTex(720, 88, (x, w, h) => {
       const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#f3d98b'); g.addColorStop(.5, '#c99a3c'); g.addColorStop(1, '#e8c66c');
@@ -176,6 +176,30 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
       x.fillStyle = '#5a3c0c'; x.font = '900 46px "Zen Maru Gothic", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('石 川 県　鉄 道 模 型 図', w / 2, h / 2 + 2);
     }) }));
     plate.rotation.x = -Math.PI / 2; plate.position.set(TCX, .51, tz1 + RIM / 2 - .5); scene.add(plate);
+    // Blender で一から作ったふち（tools/blender/frame_mini.py → models/frame/frame_mini.glb）に差しかえる。?frame=old で前のふち
+    // まっすぐな区間（長さ 1、外が +z）を 4 辺にのばして置き、角は丸めた角の部品。どちらも前のふちの内側の線（台の端から .5 内）から外へ作ってある
+    if (new URLSearchParams(location.search).get('frame') !== 'old') new GLTFLoader().loadAsync(new URL('./models/frame/frame_mini.glb', import.meta.url).href).then(gltf => {
+      const src = {}; gltf.scene.traverse(o => { if (o.isMesh) src[o.name] = o; });
+      if (['SM_RimStraight', 'SM_RimCorner', 'SM_RimBrass', 'SM_Plate', 'SM_PlateFace'].some(k => !src[k])) throw new Error('部品が足りない');
+      const woodMat = len => { const t = woodTex.clone(); t.repeat.set(len / 6, 1); t.needsUpdate = true; return new THREE.MeshLambertMaterial({ vertexColors: true, map: t }); };
+      const brass = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: '#fff0c0' });
+      const ix0 = tx0 + .5, ix1 = tx1 - .5, iz0 = tz0 + .5, iz1 = tz1 - .5, LX = ix1 - ix0, LZ = iz1 - iz0;
+      const add = (geo, mat, x, z, rot, sx = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, 0, z); m.rotation.y = rot; m.scale.x = sx; m.receiveShadow = true; scene.add(m); return m; };
+      // 辺：手前（外 +z）・奥（外 −z）・右（外 +x）・左（外 −x）
+      add(src.SM_RimStraight.geometry, woodMat(LX), ix0, iz1, 0, LX);
+      add(src.SM_RimStraight.geometry, woodMat(LX), ix1, iz0, Math.PI, LX);
+      add(src.SM_RimStraight.geometry, woodMat(LZ), ix1, iz1, Math.PI / 2, LZ);
+      add(src.SM_RimStraight.geometry, woodMat(LZ), ix0, iz0, -Math.PI / 2, LZ);
+      const cornerMat = woodMat(6);
+      [[ix1, iz1, 0], [ix1, iz0, Math.PI / 2], [ix0, iz0, Math.PI], [ix0, iz1, -Math.PI / 2]].forEach(([x, z, r]) => {
+        add(src.SM_RimCorner.geometry, cornerMat, x, z, r); add(src.SM_RimBrass.geometry, brass, x, z, r);
+      });
+      // 銘板：手前のふちの上（ふちの内側の線から .55 外）。文字の絵は前のものをそのまま貼る
+      add(src.SM_Plate.geometry, brass, TCX, iz1 + .55, 0);
+      add(src.SM_PlateFace.geometry, new THREE.MeshPhongMaterial({ shininess: 80, specular: '#fff3c0', map: plate.material.map }), TCX, iz1 + .55, 0);
+      oldRim.forEach(m => scene.remove(m)); scene.remove(plate);
+      window.__frame = true;
+    }).catch(e => console.warn('台のふちの模型が読めなかった（前のふちのまま）', e));
   }
   // 隣の県（富山・岐阜・福井）。台の中に切っておく
   const NBR = ['toyama', 'gifu', 'fukui'].map(k => TERRAIN[k] || []).filter(p => p.length > 2);

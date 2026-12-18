@@ -1,0 +1,14 @@
+{
+ "tris": {
+  "SM_RimStraight": 52,
+  "SM_RimCorner": 686,
+  "SM_RimBrass": 136,
+  "SM_Plate": 186,
+  "SM_PlateFace": 2
+ },
+ "face_size": [
+  5.74,
+  0.7
+ ],
+ "profile_arc": 5.292
+}
