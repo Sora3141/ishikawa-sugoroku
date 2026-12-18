@@ -973,6 +973,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     });
   }
   bed.receiveShadow = true; scene.add(bed, rails, ties);
+  const harbor = {};   // Blender の模型に差しかえる海の小物（桟橋の床・杭・橋脚）
   // ---------- 船の航路（本家の港駅と航路）：海の上は白い点線。港の駅から海へおりるところは木の桟橋 ----------
   {
     const DASH = [-.5, -.17, .17, .5], hY = n => low[n.id] ? SEA_SQ + .07 : LAND + .16;
@@ -995,7 +996,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
         }));
       }
     });
-    dash.count = nd; deck.count = nk; post.count = np; scene.add(dash, deck, post);
+    dash.count = nd; deck.count = nk; post.count = np; scene.add(dash, deck, post); Object.assign(harbor, { deck, post });
   }
 
   // ---------- マス（種類ごとにまとめて描く。上面に記号の絵） ----------
@@ -1140,7 +1141,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     const pier = shadowy(new THREE.InstancedMesh(box(.5, 1, .16), stoneMat, Math.max(1, spots.length)));
     const M = new THREE.Matrix4(), q = new THREE.Quaternion();
     spots.forEach(([gx, gy], i) => { const [x, z] = W(gx, gy); M.compose(new THREE.Vector3(x, LAND / 2, z), q, new THREE.Vector3(1, LAND, 1)); pier.setMatrixAt(i, M); });
-    pier.count = spots.length; scene.add(pier);
+    pier.count = spots.length; scene.add(pier); harbor.pier = pier;
   }
 
   // ---------- 名所（金沢の鼓門ともてなしドーム・金沢城・那谷寺の三重塔・千枚田・見附島・和倉温泉・岬の灯台） ----------
@@ -1290,12 +1291,29 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     boats.forEach(b => {
       const g = new THREE.Group();
       g.add(shadowy(new THREE.Mesh(hullGeo, flat('#f4f4f0'))));
-      const band = new THREE.Mesh(box(.27, .03, .5), flat(rand() < .5 ? '#2f6fb0' : '#c23b2e')); band.position.set(0, .02, -.03); g.add(band);
+      b.red = rand() >= .5; const band = new THREE.Mesh(box(.27, .03, .5), flat(b.red ? '#c23b2e' : '#2f6fb0')); band.position.set(0, .02, -.03); g.add(band);
       const cab = shadowy(new THREE.Mesh(box(.16, .12, .14), flat('#ffffff'))); cab.position.set(0, .16, -.1); g.add(cab);
       const mast = new THREE.Mesh(box(.02, .22, .02), flat('#555')); mast.position.set(0, .28, .02); g.add(mast);
       const [x, z] = W(b.gx, b.gy); g.position.set(x, .04, z); g.rotation.y = b.rot; b.g = g; scene.add(g);
     });
   }
+
+  // 漁船・桟橋の床と杭・橋脚を、Blender で一から作った形（tools/blender/harbor_mini.py → models/harbor/harbor_mini.glb）に差しかえる。
+  // 置き場所・大きさ・ゆれはそのまま。?harbor=old で前の形
+  if (new URLSearchParams(location.search).get('harbor') !== 'old') new GLTFLoader().loadAsync(new URL('./models/harbor/harbor_mini.glb', import.meta.url).href).then(gltf => {
+    const src = {}; gltf.scene.traverse(o => { if (o.isMesh) src[o.name] = o; });
+    if (['SM_Boat_Blue', 'SM_Boat_Red', 'SM_PierDeck', 'SM_PierPost', 'SM_Bridge'].some(k => !src[k])) throw new Error('部品が足りない');
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    boats.forEach(b => {
+      b.g.clear();
+      const m = shadowy(new THREE.Mesh((b.red ? src.SM_Boat_Red : src.SM_Boat_Blue).geometry, mat)); m.position.y = -.02; b.g.add(m);   // 船の水面（原点）を海面 .02 にそろえる
+    });
+    [['deck', 'SM_PierDeck'], ['post', 'SM_PierPost'], ['pier', 'SM_Bridge']].forEach(([k, n]) => {
+      const im = harbor[k]; if (!im) return;
+      im.geometry = src[n].geometry; im.material = mat; im.boundingSphere = null;
+    });
+    window.__harbor = true;
+  }).catch(e => console.warn('海の小物の模型が読めなかった（前の形のまま）', e));
 
   // ---------- 温泉の湯けむり ----------
   const steam = [];
