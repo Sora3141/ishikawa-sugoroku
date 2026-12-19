@@ -23,7 +23,8 @@ S=2.6 python3 tools/buildmap.py      # places/*.json と terrain.json → map.js
 ## 盤の模型
 
 駅・木・町の家とビル・名所・マス・線路・湖岸・乗り物・鼓門・山々・ふぶき小僧は、Blender（画面なしの `blender -b`）で一から作った模型（`models/`）。
-レシピは `tools/blender/<名前>_mini.py`。盤（`board3d.js`）がコードで作った形を、`models3d.js` があとから差しかえる（乗り物・鼓門・ふぶき小僧は `board3d.js` の中）。読めなければコードの形のまま。
+レシピは `tools/blender/<名前>_mini.py`。盤（`board3d.js`）がコードで作った形を、`models3d.js` があとから差しかえる（乗り物・ふぶき小僧は `board3d.js` の中）。読めなければコードの形のまま。
+金沢駅の鼓門（`tsuzumimon_mini.py`）は本物の写真で形を確かめた：平たい板が右まわり・左まわりに斜めに交わる格子の柱 2 本（下が太い鼓の形）、柱の上に外へ広がる木のブロック 3 段、左右のはしが反り上がる格天井の屋根（上は金属板）、丸い石の台。もてなしドームは縦に高くして、ガラスが門の屋根のうしろにとどくようにした（`?tsuzumi=old` でコードの鼓門）。
 山々（`mountains_mini.py`）は、起伏の地面を作るときに高さの表 `models/mountains/mountains_height.js` を使い、尾根と沢の細かい形を `mountains_mini.glb` でかぶせる（`board3d.js` の「起伏」の節。`?mountains=old` で前の丸い山）。
 山はだの色は、まわりとの高さの差（へこみ具合）で尾根を明るく黄みに、谷を暗く青みにする。雪は画素ごとに雪線からの距離で決め、谷ほど下まで残す。山の模型はいつも格子の地面の上にのせる（`?ridges=old` で前のまま）。
 平地の地面の絵（`flat_tex.py` → `models/flat/`）は草地（植毛した草のマット）・田んぼ・砂浜と湖岸の砂・海の波頭。灰色の絵に盤が季節の色をかける（`?flat=old` で前の絵）。
