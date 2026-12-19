@@ -442,8 +442,8 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 /* ===== 本家と同じ画面の使い方（横画面が前提） =====
    上：手番の社長の情報（名前・持ち金／目的地までのマス・年目／右に大きく月）
    左下：コマンド（サイコロ・カード・その他）　下：ボタンの案内　下のまん中：メッセージ窓 */
-.hud-top { top: 14px; left: 14px; right: auto; display: block; }
-#boss { position: relative; display: flex; align-items: stretch; width: min(820px, 62vw); min-height: 96px; padding-left: 96px; color: #fff;
+.hud-top { top: 14px; left: 14px; right: 14px; display: block; }   /* 上の端から端まで埋める */
+#boss { position: relative; display: flex; align-items: stretch; min-height: 96px; padding-left: 96px; color: #fff;
   background: linear-gradient(180deg, #2c5ec8, #143f96 55%, #0e2c6e); border: 3px solid #fff; border-radius: 18px; box-shadow: 0 0 0 3px var(--kin), 0 12px 28px rgba(10, 20, 60, .35); }
 #bossEmblem { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 76px; height: 76px; border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: 0 0 0 4px var(--pc), 0 4px 10px rgba(0, 0, 0, .35); overflow: hidden; }
 #bossEmblem .ava { width: 68px !important; height: 68px !important; }
@@ -598,7 +598,6 @@ button:disabled { cursor: not-allowed; opacity: .45; }
    zoom の中では vw・vh も拡大されるので、画面に対する大きさの上限は --ui で割っておく */
 .hud-top, #players, #steps, #dock, #guide, #feed, #cutin, #toast, #capsule .cap, #slot, #dice > *, #modal > .box,
 .rl-board, .op-body, .ks-title, .ks-panel, .ny-body, .fn-panel, #stage .stage-next { zoom: var(--ui, 1); }
-#boss { width: min(820px, calc(62vw / var(--ui, 1))); }
 #players { max-height: calc((100vh - 140px * var(--ui, 1)) / var(--ui, 1)); }
 #dock.wide { width: min(900px, calc(100vw / var(--ui, 1) - 340px)); }
 #cutin { width: min(860px, calc(100vw / var(--ui, 1) - 600px)); }
