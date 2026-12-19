@@ -1,7 +1,7 @@
 // Blender で作った模型を盤に入れる（盤 board3d.js が作ったものを、あとから差しかえる）
 // 作り方は tools/blender/*_mini.py（それぞれの模型のレシピ）。
-// どれも読めなければ盤のコードの形のまま。?<名前>=old でその部分だけ前の形にできる（squares・station・trees・houses・landmarks・lake）
-//   鼓門（質感を焼き込んだ版）・線路・マス・駅・木・町の家とビル・ほかの名所・湖（水面と岸のヨシと石）
+// どれも読めなければ盤のコードの形のまま。?<名前>=old でその部分だけ前の形にできる（squares・station・trees・houses・landmarks・lake・tsuzumi）
+//   鼓門・線路・マス・駅・木・町の家とビル・ほかの名所・湖（水面と岸のヨシと石）
 // 乗り物は board3d.js の中で入れている。
 import * as THREE from './vendor/three.module.js';
 import { GLTFLoader } from './vendor/addons/loaders/GLTFLoader.js';
@@ -16,20 +16,16 @@ export function applyModels(board) {
   { const ss = board.setSeason; board.setSeason = x => { SEASON = x; return ss(x); }; }
   let lakeCenter = null, lakeEdge = null;   // 湖のまん中と岸の一点（試作ページのカメラ用のなごり）
 
-  // 鼓門：コードの模型が GLB（ローポリ）に替わったら、さらに Blender で質感を焼き込んだ版に替える
-  const mini = new GLTFLoader().loadAsync(new URL('./models/tsuzumimon/tsuzumimon_mini.glb', import.meta.url).href);
-  const t0 = performance.now();
-  (function wait() {
-    const low = scene.getObjectByName('SM_Tsuzumimon');
-    if (!low) return void setTimeout(wait, 100);
-    mini.then(gltf => {
-      const m = gltf.scene;
-      m.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; const t = o.material.map; if (t) t.anisotropy = 8; o.material.roughness = .75; } });
-      m.position.copy(low.position); m.quaternion.copy(low.quaternion); m.scale.copy(low.scale);
-      low.parent.add(m); low.parent.remove(low);
-      window.__tsuzumi = Math.round(performance.now() - t0);
-    }).catch(e => console.warn('鼓門の質感版が読めなかった（ローポリのまま）', e));
-  })();
+  // 鼓門：コードの模型を、Blender で作った模型（models/tsuzumimon/tsuzumimon_mini.glb）に差しかえる（?tsuzumi=old でコードのまま）
+  // 2 本の木の格子の柱・ブロックの受け・反った格天井の屋根。置き場所は今の鼓門と同じ（名所の台の中で z = 0.3）
+  if (Q.get('tsuzumi') !== 'old') new GLTFLoader().loadAsync(new URL('./models/tsuzumimon/tsuzumimon_mini.glb', import.meta.url).href).then(gltf => {
+    const code = scene.getObjectByName('TsuzumimonCode');
+    if (!code) return console.warn('鼓門のコードの模型が見つからない');
+    const m = gltf.scene; m.name = 'Tsuzumimon';
+    m.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; const t = o.material.map; if (t) t.anisotropy = 8; o.material.roughness = .75; } });
+    m.position.set(0, 0, .3);
+    code.parent.add(m); code.parent.remove(code);
+  }).catch(e => console.warn('鼓門の模型が読めなかった（コードの形のまま）', e));
 
   // 線路：砂利の台・レール・枕木の 3 種類の箱を、Blender で作った 1 区間の部品（models/rail/rail_mini.glb）にまとめて差しかえる
   // 区間の位置と向きは、今の砂利の台（長さ 1.6・高さ 0.07・幅 0.44 の箱）の置き方をそのまま使う
