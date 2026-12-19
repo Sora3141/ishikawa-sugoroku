@@ -17,15 +17,30 @@ export const RULE = {
   SELL_RATE: 0.5,          // 物件の売値は買値の半額
   CARD_SELL_RATE: 0.5,     // カードの売値
   MONO_MULT: 2,            // 独占で収益2倍
-  // 援助金 = 基本 ×（1 + 年ごとの伸び ×（年−1））。本家のワールドと同じく、距離でなく年数で決まる（遠い目的地だからといって増えない）
-  BONUS: { base: 3500, yearRate: 0.25 },
+  // 援助金 = 基本 ×（1 + 年ごとの伸び ×（年−1））。本家と同じく、距離でなく年数で決まる（遠い目的地だからといって増えない）
+  //   本家（スーパー桃太郎電鉄DX）の（年数＋4）× 2924万 と同じ：1年目 1億4620万、3年目 2億470万
+  BONUS: { base: 14620, yearRate: 0.2 },
   // 目的地（本家と同じ）：決まった候補 16 駅からくじで選ぶ。候補は「いつもの」で 2 年ごと、「3 年決戦」で 1 年ごとに入れかわる。
   //   最初の期間は盤の端（奥能登・白山麓）を候補に入れない（本家の 1〜2 年目に北海道・九州が出ないのと同じ）。今の目的地と同じ駅は出ない
   //   短い年数のゲームでは遠い目的地を選ばない：前の目的地から「perYear × 年数」マス（最低 min マス）以内の候補だけ（その数が keep 駅に満たないときは近い順に keep 駅）。floor マスより近いところも選ばない
   DEST: { cands: 16, span: 2, spanSprint: 1, bands: 8, near: { min: 36, perYear: 12, keep: 4, floor: 10 } },
-  // プラス・マイナス駅のスロット：基本の幅 × 季節の倍率 ×（1 + 年ごとの伸び ×（年−1））
-  SLOT: { min: 200, max: 1600, step: 50, yearRate: 0.25 },
-  SEASON_MULT: { plus: { 春: 1, 夏: 1.5, 秋: 1, 冬: 0.5 }, minus: { 春: 1, 夏: 0.5, 秋: 1, 冬: 1.5 } },
+  // プラス・マイナス駅のスロット：その月の 8 つの基本値から 1 つ ×（年数＋4）、10万未満は切り捨て（本家のスーパー桃太郎電鉄DXと同じ値。
+  //   w.atwiki.jp/momodx/pages/19.html の表）。プラスは夏、マイナスは冬に大きい。3月は本家の表になかったので 2月と4月のあいだ
+  SLOT: {
+    plus: {
+      4: [24, 42, 52, 64, 76, 90, 104, 140], 5: [50, 64, 80, 96, 112, 130, 148, 208], 6: [138, 208, 276, 332, 428, 444, 472, 602],
+      7: [172, 258, 306, 352, 452, 470, 534, 636], 8: [246, 344, 404, 448, 486, 572, 624, 696], 9: [82, 134, 152, 174, 192, 216, 248, 310],
+      10: [72, 128, 142, 158, 174, 190, 224, 284], 11: [16, 24, 34, 46, 56, 70, 86, 116], 12: [8, 14, 18, 24, 28, 34, 44, 64],
+      1: [4, 10, 14, 18, 22, 26, 34, 48], 2: [6, 12, 16, 20, 24, 30, 40, 58], 3: [15, 27, 34, 42, 50, 60, 72, 99],
+    },
+    minus: {
+      4: [52, 76, 94, 112, 122, 134, 156, 206], 5: [36, 58, 70, 80, 92, 106, 118, 158], 6: [22, 44, 54, 62, 72, 86, 92, 120],
+      7: [6, 14, 20, 26, 32, 38, 46, 66], 8: [4, 8, 12, 16, 20, 24, 28, 40], 9: [204, 258, 274, 296, 324, 348, 390, 482],
+      10: [282, 376, 434, 458, 482, 520, 556, 676], 11: [448, 492, 556, 580, 608, 652, 696, 802], 12: [576, 640, 668, 690, 718, 762, 790, 882],
+      1: [728, 782, 818, 844, 870, 904, 946, 1028], 2: [798, 850, 896, 934, 966, 998, 1058, 1136], 3: [425, 463, 495, 523, 544, 566, 607, 671],
+    },
+    yearAdd: 4,
+  },
   // ときどき何倍（本家と同じ形：プラス駅は4〜9月に2・3・5倍、マイナス駅は10〜3月に2・5・8・10倍になることがある）。p＝何倍かになる確率、k＝[倍, 重み]
   SLOT_MULT: { plus: { months: [4, 5, 6, 7, 8, 9], p: 0.2, k: [[2, 60], [3, 30], [5, 10]] }, minus: { months: [10, 11, 12, 1, 2, 3], p: 0.2, k: [[2, 50], [5, 30], [8, 12], [10, 8]] } },
   CARD_UPGRADE_P: 0.3,     // 決算のたびにカード駅が上位に変わる確率（最大2段階）
@@ -33,7 +48,7 @@ export const RULE = {
   //   allowance：こゆき坊のおこづかい（持ち金の割合）／whirlRange：つむじ小僧が巻きこむ距離（マス）／breakP：なだれ入道が通った駅の物件をこわす確率
   //   travel・fare・travelAgain：旅がらす小僧の飛ぶ距離（マス）・1マスの運賃（万円）・もう1回飛ぶ確率／scatterRange・scatterMoney：ばらまく範囲（マス）と持ち金の割合
   IMP: { evolveAfter: 6, evolveP: 0.25, allowance: 0.02, whirlRange: 6, breakP: 0.6, travel: [18, 40], fare: 60, travelAgain: 0.3, scatterRange: 12, scatterMoney: 0.3 },
-  // 神様：雪見の福の神（冬のマイナス駅で出る確率、夏のプラス駅の額の何倍か）・天女さま（最後の年の月ごとの出る確率、くれるカードの枚数）
+  // 神様：雪見の福の神（冬のマイナス駅で出る確率、8月のプラス駅の額の何倍か）・天女さま（最後の年の月ごとの出る確率、くれるカードの枚数）
   GODS: { fukuP: 1 / 16, fukuMin: 8, fukuMax: 15, tennyo: { 7: 0.5, 8: 0.25 }, tennyoCards: [3, 5] },
   SNOWBOUND_P: 0.35,       // 冬の豪雪で動けなくなる確率（奥能登・白山麓）
   // 福引き：[確率, 賞金(×年の伸び)]。1等は目的地の援助金より少し大きいくらい（前の3億円は1回で勝負が決まった）
@@ -62,39 +77,46 @@ export const catOf = name => (CAT_RULES.find(([, re]) => re.test(name)) || ['商
 
 // ================= カード（名前はすべてオリジナル） =================
 // kind: move=燃料タンク式の移動、one=使い切り、junk=使えない（厄介者に押し付けられる）
+// price：本家（桃鉄 令和）の売り場の 1〜16年目の値段に合わせた（2026-12-19。gamepedia.jp/momotetsu-reiwa/archives/7266）。
+//   移動カードは給油駅で満タンに戻り何度も使えるので、本家の周遊カードの値段：のと急行＝急行周遊 8000万、かが特急＝特急周遊 3億、白山号＝新幹線周遊 5億、
+//   金箔ライナー（サイコロ6個を2回）＝リニア 4億×2、九谷流星号（8個を1回）＝リニア 4億。
+//   ほかは本家の近いカード：天狗のうちわ＝ぶっとび 4000万、北へ・南へ＝北へ！ 6000万、のろのろ牛車＝牛歩 2億、起上りの六＝オール6 4億、独占めぐり便＝物件飛び 4億、
+//   雪つぶて＝刀狩り 4億、写し絵札＝ダビング 4000万、ふぶき払い＝おはらい 4000万、城取り札＝強奪飛び 8億、雪だるま足止め（ほかの全員）＝孤軍奮闘 4億。
+//   お救い札（徳政令）は本家では 0円だが、0円だと売り場でいくらでも買えてしまうので 1000万。
+//   本家の売り場にないもの（白山おろし＝千載一遇、値切りそろばん＝シルバー、殿さまの口利き＝ゴールド、行き先替え札＝目的地変更 など）は、効き目の近いカードとの釣り合いで決めた
 export const CARDS = {
-  noto:    { name: 'のと急行', kind: 'move', dice: 2, tank: 5, price: 800, tier: 0, art: 'card_exp', desc: 'サイコロ2個。5回使える（給油駅で満タン）' },
-  kaga:    { name: 'かが特急', kind: 'move', dice: 3, tank: 4, price: 1600, tier: 0, art: 'card_ltd', desc: 'サイコロ3個。4回使える（給油駅で満タン）' },
-  hakusan: { name: '白山号', kind: 'move', dice: 4, tank: 3, price: 3500, tier: 1, art: 'card_hakusan', desc: 'サイコロ4個。3回使える（給油駅で満タン）' },
-  kinpaku: { name: '金箔ライナー', kind: 'move', dice: 6, tank: 2, price: 8000, tier: 2, art: 'card_kinpaku', desc: 'サイコロ6個。2回使える（給油駅で満タン）' },
-  ryusei:  { name: '九谷流星号', kind: 'move', dice: 8, tank: 1, oneShot: true, price: 15000, tier: 2, art: 'card_ryusei', desc: 'サイコロ8個。1回で使い切り' },
-  tengu:   { name: '天狗のうちわ', kind: 'one', price: 1000, tier: 0, art: 'card_jump', desc: 'どこかの駅へ吹き飛ぶ（行き先はランダム）' },
+  noto:    { name: 'のと急行', kind: 'move', dice: 2, tank: 5, price: 8000, tier: 0, art: 'card_exp', desc: 'サイコロ2個。5回使える（給油駅で満タン）' },
+  kaga:    { name: 'かが特急', kind: 'move', dice: 3, tank: 4, price: 30000, tier: 0, art: 'card_ltd', desc: 'サイコロ3個。4回使える（給油駅で満タン）' },
+  hakusan: { name: '白山号', kind: 'move', dice: 4, tank: 3, price: 50000, tier: 1, art: 'card_hakusan', desc: 'サイコロ4個。3回使える（給油駅で満タン）' },
+  kinpaku: { name: '金箔ライナー', kind: 'move', dice: 6, tank: 2, price: 80000, tier: 2, art: 'card_kinpaku', desc: 'サイコロ6個。2回使える（給油駅で満タン）' },
+  ryusei:  { name: '九谷流星号', kind: 'move', dice: 8, tank: 1, oneShot: true, price: 40000, tier: 2, art: 'card_ryusei', desc: 'サイコロ8個。1回で使い切り' },
+  tengu:   { name: '天狗のうちわ', kind: 'one', price: 4000, tier: 0, art: 'card_jump', desc: 'どこかの駅へ吹き飛ぶ（行き先はランダム）' },
   // 目的地に近づくカード（本家の「目的地の近くへ飛ぶ」「方角へ飛ぶ」にあたる。名前はオリジナル）。direction＝北なら gy の小さいほう（能登）、南なら大きいほう（加賀）
-  oroshi:  { name: '白山おろし', kind: 'one', price: 4500, tier: 1, art: 'card_oroshi', desc: '目的地から1〜9マスのどこかへ吹き飛ぶ' },
-  kita:    { name: '北へ吹く風', kind: 'one', price: 1200, tier: 0, dir: -1, art: 'card_kita', desc: '今より北（能登のほう）の駅からくじで4つ選ばれ、1つえらんで飛ぶ' },
-  minami:  { name: '南へ吹く風', kind: 'one', price: 1200, tier: 0, dir: 1, art: 'card_minami', desc: '今より南（加賀のほう）の駅からくじで4つ選ばれ、1つえらんで飛ぶ' },
-  nerai:   { name: 'ねらい撃ち札', kind: 'one', price: 3000, tier: 1, art: 'card_nerai', desc: 'サイコロ1個の目を1〜6から自分で決める' },
-  yuki:    { name: '雪だるま足止め', kind: 'one', price: 4000, tier: 1, art: 'card_yuki', desc: 'ほかの全員が3か月のあいだ1マスずつしか進めない' },
-  osukui:  { name: 'お救い札', kind: 'one', price: 5000, tier: 1, art: 'card_osukui', desc: '全員の借金を帳消しにする' },
-  harai:   { name: 'ふぶき払い', kind: 'one', price: 2500, tier: 1, art: 'card_shoo', desc: '自分に付いている厄介者をいちばん近い人へ追いはらう' },
-  koban:   { name: '加賀の小判', kind: 'one', price: 3000, tier: 2, shop: false, art: 'card_koban', desc: '使うと 6000万円 になる（売り場では売っていない）' },
+  oroshi:  { name: '白山おろし', kind: 'one', price: 20000, tier: 1, art: 'card_oroshi', desc: '目的地から1〜9マスのどこかへ吹き飛ぶ' },
+  kita:    { name: '北へ吹く風', kind: 'one', price: 6000, tier: 0, dir: -1, art: 'card_kita', desc: '今より北（能登のほう）の駅からくじで4つ選ばれ、1つえらんで飛ぶ' },
+  minami:  { name: '南へ吹く風', kind: 'one', price: 6000, tier: 0, dir: 1, art: 'card_minami', desc: '今より南（加賀のほう）の駅からくじで4つ選ばれ、1つえらんで飛ぶ' },
+  nerai:   { name: 'ねらい撃ち札', kind: 'one', price: 10000, tier: 1, art: 'card_nerai', desc: 'サイコロ1個の目を1〜6から自分で決める' },
+  yuki:    { name: '雪だるま足止め', kind: 'one', price: 40000, tier: 1, art: 'card_yuki', desc: 'ほかの全員が3か月のあいだ1マスずつしか進めない' },
+  osukui:  { name: 'お救い札', kind: 'one', price: 1000, tier: 1, art: 'card_osukui', desc: '全員の借金を帳消しにする' },
+  harai:   { name: 'ふぶき払い', kind: 'one', price: 4000, tier: 1, art: 'card_shoo', desc: '自分に付いている厄介者をいちばん近い人へ追いはらう' },
+  koban:   { name: '加賀の小判', kind: 'one', price: 6000, tier: 2, shop: false, art: 'card_koban', desc: '使うと 6000万円 になる（売り場では売っていない）' },
   // ---- 本家の107種類から、このゲームの仕組みで動くものを足した（効果は本家に近く、名前はオリジナル） ----
-  ushi:      { name: 'のろのろ牛車', kind: 'one', price: 3000, tier: 1, art: 'card_ushi', desc: '1人をえらぶ。4か月のあいだ1マスずつしか進めない' },
-  roku:      { name: '起上りの六', kind: 'one', free: true, price: 2500, tier: 1, art: 'card_roku', desc: '次にふるサイコロの目が全部6になる。使ったあと移動カードも使える' },
-  yorimichi: { name: '寄り道きっぷ', kind: 'one', price: 1200, tier: 0, art: 'card_yorimichi', desc: 'サイコロをふり、出た数までのマスならどこでも止まれる' },
-  toji:      { name: '湯治のひと休み', kind: 'one', price: 600, tier: 0, art: 'card_toji', desc: '動かずに、今いるマスの効果をもう一度受ける' },
-  monotobi:  { name: '独占めぐり便', kind: 'one', price: 4000, tier: 1, art: 'card_monotobi', desc: '独占できる駅を4つの中からえらんで飛び、物件を買える' },
-  fudasho:   { name: '札所めぐり', kind: 'one', price: 1500, tier: 0, art: 'card_fudasho', desc: 'カード売り場を4つの中からえらんで飛び、カードを売り買いできる' },
-  tonari:    { name: 'となり駅きっぷ', kind: 'one', price: 800, tier: 0, art: 'card_tonari', desc: 'いちばん近い、売り出し中の物件がある駅へ行って物件を買える' },
-  tairyo:    { name: '大漁旗', kind: 'one', free: true, price: 3000, tier: 1, art: 'card_tairyo', desc: '次に目的地に着いたとき、援助金が2倍になる' },
-  negiri:    { name: '値切りそろばん', kind: 'one', free: true, price: 2500, tier: 1, art: 'card_negiri', desc: '物件駅の買う画面で使う。売り出し中の物件を1件、半額で買える' },
-  kuchiki:   { name: '殿さまの口利き', kind: 'one', free: true, price: 9000, tier: 2, art: 'card_kuchiki', desc: '物件駅の買う画面で使う。売り出し中の物件を1件、10分の1の値段で買える' },
-  shirotori: { name: '城取り札', kind: 'one', free: true, price: 8000, tier: 2, art: 'card_shirotori', desc: '物件駅で使う。ほかの人の物件を1件、ただで自分のものにする' },
-  meshiage:  { name: '召し上げ札', kind: 'one', free: true, price: 3500, tier: 1, art: 'card_meshiage', desc: '1人をえらび、カードを1枚うばう（ときどき2枚）' },
-  tsubute:   { name: '雪つぶて', kind: 'one', free: true, price: 3000, tier: 1, art: 'card_tsubute', desc: 'ほかの全員のカードを、それぞれ1〜2枚こわす' },
-  yoriai:    { name: '寄り合い太鼓', kind: 'one', free: true, price: 3000, tier: 1, art: 'card_yoriai', desc: 'ほかの全員を、自分のいるマスに呼び寄せる' },
-  utsushi:   { name: '写し絵札', kind: 'one', free: true, price: 2500, tier: 1, art: 'card_utsushi', desc: '手持ちのカードを1枚えらび、同じカードをもう1枚もらう' },
-  ikisaki:   { name: '行き先替え札', kind: 'one', free: true, price: 2500, tier: 1, art: 'card_ikisaki', desc: '目的地をルーレットで決め直す' },
+  ushi:      { name: 'のろのろ牛車', kind: 'one', price: 20000, tier: 1, art: 'card_ushi', desc: '1人をえらぶ。4か月のあいだ1マスずつしか進めない' },
+  roku:      { name: '起上りの六', kind: 'one', free: true, price: 40000, tier: 1, art: 'card_roku', desc: '次にふるサイコロの目が全部6になる。使ったあと移動カードも使える' },
+  yorimichi: { name: '寄り道きっぷ', kind: 'one', price: 4000, tier: 0, art: 'card_yorimichi', desc: 'サイコロをふり、出た数までのマスならどこでも止まれる' },
+  toji:      { name: '湯治のひと休み', kind: 'one', price: 2000, tier: 0, art: 'card_toji', desc: '動かずに、今いるマスの効果をもう一度受ける' },
+  monotobi:  { name: '独占めぐり便', kind: 'one', price: 40000, tier: 1, art: 'card_monotobi', desc: '独占できる駅を4つの中からえらんで飛び、物件を買える' },
+  fudasho:   { name: '札所めぐり', kind: 'one', price: 5000, tier: 0, art: 'card_fudasho', desc: 'カード売り場を4つの中からえらんで飛び、カードを売り買いできる' },
+  tonari:    { name: 'となり駅きっぷ', kind: 'one', price: 5000, tier: 0, art: 'card_tonari', desc: 'いちばん近い、売り出し中の物件がある駅へ行って物件を買える' },
+  tairyo:    { name: '大漁旗', kind: 'one', free: true, price: 20000, tier: 1, art: 'card_tairyo', desc: '次に目的地に着いたとき、援助金が2倍になる' },
+  negiri:    { name: '値切りそろばん', kind: 'one', free: true, price: 10000, tier: 1, art: 'card_negiri', desc: '物件駅の買う画面で使う。売り出し中の物件を1件、半額で買える' },
+  kuchiki:   { name: '殿さまの口利き', kind: 'one', free: true, price: 40000, tier: 2, art: 'card_kuchiki', desc: '物件駅の買う画面で使う。売り出し中の物件を1件、10分の1の値段で買える' },
+  shirotori: { name: '城取り札', kind: 'one', free: true, price: 80000, tier: 2, art: 'card_shirotori', desc: '物件駅で使う。ほかの人の物件を1件、ただで自分のものにする' },
+  meshiage:  { name: '召し上げ札', kind: 'one', free: true, price: 20000, tier: 1, art: 'card_meshiage', desc: '1人をえらび、カードを1枚うばう（ときどき2枚）' },
+  tsubute:   { name: '雪つぶて', kind: 'one', free: true, price: 40000, tier: 1, art: 'card_tsubute', desc: 'ほかの全員のカードを、それぞれ1〜2枚こわす' },
+  yoriai:    { name: '寄り合い太鼓', kind: 'one', free: true, price: 20000, tier: 1, art: 'card_yoriai', desc: 'ほかの全員を、自分のいるマスに呼び寄せる' },
+  utsushi:   { name: '写し絵札', kind: 'one', free: true, price: 4000, tier: 1, art: 'card_utsushi', desc: '手持ちのカードを1枚えらび、同じカードをもう1枚もらう' },
+  ikisaki:   { name: '行き先替え札', kind: 'one', free: true, price: 10000, tier: 1, art: 'card_ikisaki', desc: '目的地をルーレットで決め直す' },
   // 厄介者が押し付けるカード（本家のデビル系）：持っている間、自分の番のはじめにお金を取られ、決まった月数で消える。捨てられない（売り場では引き取ってもらえる）
   geta:    { name: '重たい雪下駄', kind: 'junk', drain: 500, months: 3, price: 10, tier: 9, shop: false, art: 'card_geta', desc: '使えない・捨てられない。3か月のあいだ毎月 500万円 取られる（売り場で引き取ってもらえる）' },
   shakuyo: { name: '借用証文', kind: 'junk', drain: 1500, months: 4, price: 10, tier: 9, shop: false, art: 'card_shakuyo', desc: '使えない・捨てられない。4か月のあいだ毎月 1500万円 取られる（売り場で引き取ってもらえる）' },

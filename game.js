@@ -884,7 +884,7 @@ async function cpuTurn(p) {
   const cardsOf = j => G.players[j].cards.filter(x => CARDS[x.id].kind !== 'junk').length;
   if (has('tairyo') >= 0) await useCard(p, has('tairyo'));
   if (has('kuchiki') >= 0) await useCard(p, has('kuchiki'));
-  if (has('negiri') >= 0 && discountList(p, .5).some(q => q.price >= 3000)) await useCard(p, has('negiri'));
+  if (has('negiri') >= 0 && discountList(p, .5).some(q => q.price >= 20000)) await useCard(p, has('negiri'));
   if (has('shirotori') >= 0) await useCard(p, has('shirotori'));
   if (has('ikisaki') >= 0 && d >= 30 && minO < d - 8) await useCard(p, has('ikisaki'));
   const D = G.dist[p.pos];
@@ -892,7 +892,7 @@ async function cpuTurn(p) {
   if (has('tsubute') >= 0 && oth.reduce((a, j) => a + cardsOf(j), 0) >= 4) await useCard(p, has('tsubute'));
   if (has('ushi') >= 0 && minO <= Math.min(D, 15)) await useCard(p, has('ushi'));
   if (has('yoriai') >= 0 && minO < D - 10) await useCard(p, has('yoriai'));
-  if (has('utsushi') >= 0 && p.cards.length < RULE.MAX_CARDS && p.cards.some(x => x.id !== 'utsushi' && CARDS[x.id].kind !== 'junk' && CARDS[x.id].price >= 2500)) await useCard(p, has('utsushi'));
+  if (has('utsushi') >= 0 && p.cards.length < RULE.MAX_CARDS && p.cards.some(x => x.id !== 'utsushi' && CARDS[x.id].kind !== 'junk' && CARDS[x.id].price >= 20000)) await useCard(p, has('utsushi'));
   if (has('roku') >= 0 && D >= 12) await useCard(p, has('roku'));
   // 足したカード：移動するもの
   const Dn = G.dist[p.pos], cur = nodes[p.pos];
@@ -920,10 +920,9 @@ async function cpuTurn(p) {
 
 // ---------- 止まったマスの効果 ----------
 const yearMult = r => 1 + r * (G.year - 1);
-function slotAmount(kind, s = season()) {
-  const { min, max, step, yearRate } = RULE.SLOT;
-  const base = min + rnd(Math.floor((max - min) / step) + 1) * step;
-  return round10(base * RULE.SEASON_MULT[kind][s] * yearMult(yearRate));
+function slotAmount(kind, month = G.month) {
+  const base = pick(RULE.SLOT[kind][month]);
+  return Math.floor(base * (G.year + RULE.SLOT.yearAdd) / 10) * 10;
 }
 // ときどき何倍（RULE.SLOT_MULT）：その月に何倍かになるなら倍、ならないなら 1
 function slotMult(kind) {
@@ -1260,9 +1259,9 @@ async function mischief(p) {
     return say(`${sold.map(q => q.name).join('・')}を勝手に半額で売りとばした（${fmt(got)}）`);
   }
   if (kind === 'buyCard' || kind === 'buyCard3') {
-    const pool = Object.keys(CARDS).filter(id => CARDS[id].shop !== false && CARDS[id].tier <= (kind === 'buyCard' ? 1 : 2)), id = pick(pool), cost = CARDS[id].price * (kind === 'buyCard' ? 2 : 3);
+    const pool = Object.keys(CARDS).filter(id => CARDS[id].shop !== false && CARDS[id].tier <= (kind === 'buyCard' ? 1 : 2)), id = pick(pool), cost = CARDS[id].price * (kind === 'buyCard' ? 1 : 2);   // カードを本家の値段にしたので、ふつうは定価・大ふぶきは2倍（前は2倍・3倍）
     p.money -= cost; board.fx(p.pos, '-' + fmt(cost), 'minus');
-    await say(`${CARDS[id].name}を${fmt(cost)}で高く買ってきた`);
+    await say(`${CARDS[id].name}を${fmt(cost)}で勝手に${kind === 'buyCard' ? '' : '高く'}買ってきた`);
     if (p.cards.length < RULE.MAX_CARDS) await giveCard(p, id, true);
     return;
   }
@@ -1407,9 +1406,9 @@ async function monthStart() {
 }
 // ---------- 神様（本家の福の神・運命の女神様にあたる。名前と中身はオリジナル） ----------
 const godArt = (k, e) => art(ART[k] ? k : null, e);
-// 雪見の福の神：冬のマイナス駅で低い確率で出て、マイナスを打ち消し、夏のプラス駅の何倍ものお金をくれる
+// 雪見の福の神：冬のマイナス駅で低い確率で出て、マイナスを打ち消し、8月のプラス駅の何倍ものお金をくれる
 async function fukunokami(p) {
-  const i = idx(p), m = slotAmount('plus', '夏') * (RULE.GODS.fukuMin + rnd(RULE.GODS.fukuMax - RULE.GODS.fukuMin + 1));
+  const i = idx(p), m = slotAmount('plus', 8) * (RULE.GODS.fukuMin + rnd(RULE.GODS.fukuMax - RULE.GODS.fukuMin + 1));
   jingle('lucky');
   await cutin({ tone: 'gold', artHTML: godArt('godFuku', '🎍'), title: '雪見の福の神があらわれた！', body: `${plain(i)}のマイナスを打ち消して、福をさずけてくれる`, ms: 1800 });
   await slot({ title: '雪見の福の神のおくりもの', value: m, tone: 'gold', artHTML: godArt('godFuku', '🎍') });
