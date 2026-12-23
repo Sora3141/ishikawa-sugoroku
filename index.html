@@ -12,7 +12,7 @@
 </head>
 <body>
 
-<!-- ===== タイトル・設定（本家のように、全画面のタイトル → 遊び方 → モード → 年数 → 社長の登録 → 確認） ===== -->
+<!-- ===== タイトル・設定 ===== -->
 <div id="setup" data-screen="title">
   <div class="ts-bg" id="heroArt" aria-hidden="true"></div>
   <div class="ts-snow" aria-hidden="true"></div>
@@ -23,7 +23,8 @@
       <h1><span class="ts-l1">いしかわ</span><span class="ts-l2">鉄道すごろく</span></h1>
     </header>
     <button class="ts-press" id="tsPress">ボタンを押してね<small>Enter・Space・クリック</small></button>
-    <section class="ts-win" id="tsWin" aria-live="polite" hidden></section>
+    <p class="ts-note">既存のゲームや鉄道会社とは関係のない、非公式の個人制作です</p>
+    <section class="ts-win" id="tsWin" hidden></section>
   </div>
   <nav class="ts-guide" id="tsGuide" aria-label="操作" hidden>
     <span><kbd>↑</kbd><kbd>↓</kbd>えらぶ</span><span class="ts-lr"><kbd>←</kbd><kbd>→</kbd>かえる</span><span><kbd>Enter</kbd>決定</span><button id="tsBack"><kbd>Esc</kbd>もどる</button>
@@ -35,7 +36,7 @@
   <canvas id="board" aria-label="石川県の3D路線盤面"></canvas>
   <div id="overlay"></div>
 
-  <!-- 上：手番の社長の情報（本家と同じく、名前・持ち金・目的地までのマス・年目と、右に大きく月） -->
+  <!-- 上：手番の社長の情報（名前・持ち金・目的地までのマス・年目と、右に大きく月） -->
   <div class="hud-top">
     <div id="boss">
       <div id="bossEmblem"></div>
@@ -52,34 +53,37 @@
 
   <!-- 下：ボタンの案内（押しても使える） -->
   <nav id="guide" aria-label="操作">
-    <button id="zOut" title="引く（－キー）"><kbd>－</kbd>ズームアウト</button>
-    <button id="zIn" title="寄る（＋キー）"><kbd>＋</kbd>ズームイン</button>
+    <button id="zOut" class="sym" title="引く（－キー）" aria-label="ズームアウト"><kbd>－</kbd></button>
+    <button id="zIn" class="sym" title="寄る（＋キー）" aria-label="ズームイン"><kbd>＋</kbd></button>
     <button id="zFit" title="全体マップ（Mキー）"><kbd>M</kbd>全体マップ</button>
-    <button id="follow" title="手番の人を追いかける（Fキー）" aria-pressed="true"><kbd>F</kbd>追尾</button>
+    <span class="guide-gap"></span>
     <button id="yen" title="買えるかな？：買える物件がある駅に￥、全部買えば独占できる駅は回る￥（Yキー）" aria-pressed="false"><kbd>Y</kbd>買えるかな</button>
     <button id="rank" title="いまの順位と総資産（Rキー）"><kbd>R</kbd>順位</button>
     <button id="co" title="会社情報（Iキー）"><kbd>I</kbd>会社情報</button>
-    <button id="ff" title="CPUの手番を早送り" aria-pressed="false">⏩CPU早送り</button>
+    <button id="ff" title="CPUの手番を早送り（Zキー）" aria-pressed="false"><kbd>Z</kbd>CPU早送り</button>
     <span class="guide-sp"></span>
-    <button id="feedToggle" aria-expanded="false" title="できごとの記録">できごと</button>
-    <button id="quality" title="画質（遅いときは下げる）">画質</button>
-    <button id="cfg" title="設定（スピード・年数・音量）">⚙設定</button>
-    <button id="snd" title="音（BGM・効果音）。音量は⚙設定で" aria-pressed="true">♪音</button>
-    <button id="help" title="あそびかた">？</button>
+    <button id="feedToggle" aria-expanded="false" title="できごとの記録（Lキー）"><kbd>L</kbd>できごと</button>
+    <button id="snd" title="音（BGM・効果音。Bキー）。音量は設定で" aria-pressed="true"><kbd>B</kbd>音</button>
+    <button id="cfg" title="設定（スピード・年数・画質・音量。Oキー）"><kbd>O</kbd>設定</button>
+    <button id="help" title="あそびかた（Hキー）"><kbd>H</kbd>あそびかた</button>
   </nav>
 
   <div id="feed"><ol id="log"></ol></div>
 </div>
 
-<div id="dice" hidden aria-live="assertive"></div>
+<div id="dice" hidden></div>
 <div id="cutin" hidden role="status"></div>
 <div id="capsule" hidden aria-hidden="true"></div>
 <div id="slot" hidden role="status"></div>
 <div id="stage" hidden aria-live="polite"></div>
 <div id="toast" aria-live="polite"></div>
-<div id="modal" hidden role="dialog" aria-modal="true"><div class="box"><div id="modalBody"></div><div id="modalBtns"></div></div></div>
+<div id="modal" hidden role="dialog" aria-modal="true"><div class="box" tabindex="-1"><div id="modalBody"></div><div id="modalBtns"></div></div></div>
+
+<!-- スマホの縦持ち：横画面が前提なので、横にしてもらう -->
+<div id="rotate" role="alert"><div><span class="ph" aria-hidden="true"></span><h2>画面を横にしてね</h2><p>このゲームは横長の画面で遊ぶ。<br>まわらないときは、画面の向きのロックを外してね。<br>パソコンなら、ウィンドウを横に広げてね。</p></div></div>
 
 <template id="rulesTpl">
+  <div class="rule goal"><b class="sq dest">🏆</b><div><b>勝ち方と流れ</b>①サイコロをふって目的地をめざす。いちばんに着くと援助金がもらえる　②止まった駅の物件を買う。毎年3月の決算で収益が入る　③最後の年の3月の決算で、総資産（持ち金＋物件の価格）がいちばん多い社長の勝ち。</div></div>
   <div class="rule"><b class="sq" style="background:#2a6fd6">＋</b><div><b>プラス駅</b>スロットで決まったお金がもらえる。夏は多く、冬は少ない。4〜9月は、ときどき2倍・3倍・5倍になる。</div></div>
   <div class="rule"><b class="sq" style="background:#d23a35">−</b><div><b>マイナス駅</b>スロットで決まったお金を払う。夏は少なく、冬は多い。10〜3月は、ときどき2倍・5倍・8倍・10倍になる。</div></div>
   <div class="rule"><b class="sq" style="background:#f1c232">札</b><div><b>カード駅</b>カードが1枚もらえる。決算のたびに上カード駅・特上カード駅に変わることがある。</div></div>
@@ -90,12 +94,16 @@
   <div class="rule"><b class="sq" style="background:#1aa3a8">写</b><div><b>写し所</b>持っているカードを1枚えらぶと、同じものがもう1枚もらえる。</div></div>
   <div class="rule"><b class="sq" style="background:#f4ead6;color:#c8372d">参</b><div><b>お参り所</b>白山比咩神社・気多大社・那谷寺・總持寺祖院・須須神社・尾山神社のそば。止まると、ふぶき小僧に押し付けられたいらないカードをただでお祓いしてくれる。お賽銭を納めると、上カード駅のカードを1枚さずかる。</div></div>
   <div class="rule"><b class="sq" style="background:#2b2f45">谷</b><div><b>ふぶき谷</b>ふぶき小僧のすみか。お金を取られ、いらないカードを押し付けられる。いらないカードは捨てられず、持っている間は毎月お金を取られる（数か月で消える。カード売り場で引き取ってもらえる）。</div></div>
-  <div class="rule"><b class="sq st">駅</b><div><b>物件駅</b>駅ごとの物件（農林・水産・食品・工業・観光・商業）を買える。毎年3月の決算で「価格×収益率」が入り、駅の物件を全部持つと<b>独占</b>で2倍。値段と収益率は本家に似せてある：1000万円の店は収益率50〜100%で1〜2年で元が取れ、1億円をこえる物件は1〜10%と低いかわりに総資産を大きくする。同じ値段なら農林・水産は高め、観光・商業は低め。屋根が金色の駅は⛽<b>給油駅</b>（移動カードが満タンに）。買う画面では1件ずつ買うほか、えらんでまとめて買ったりもできる。<b>まとめ買い</b>を押すと安い順に買えるだけがえらばれるので、外したり足したりしてから購入ボタンで買う。値切りそろばん（半額）・殿さまの口利き（10分の1）を持っていれば、買う画面のボタンでそのまま安く買える。物件名の色は、赤＝お金が足りない、緑＝自分の物件、青＝ほかの人の物件。</div></div>
+  <div class="rule"><b class="sq st">駅</b><div><b>物件駅</b>駅ごとの物件（農林・水産・食品・工業・観光・商業）を買える。毎年3月の決算で「価格×収益率」が入り、駅の物件を全部持つと<b>独占</b>で2倍。1000万円の店は収益率50〜100%で1〜2年で元が取れ、1億円をこえる物件は1〜10%と低いかわりに総資産を大きくする。同じ値段なら農林・水産は高め、観光・商業は低め。屋根が金色の駅は⛽<b>給油駅</b>（移動カードが満タンに）。買う画面では1件ずつ買うほか、えらんでまとめて買ったりもできる。<b>買えるだけえらぶ</b>を押すと安い順に買えるだけがえらばれるので、外したり足したりしてから「買う」ボタンで買う。値切りそろばん（半額）・殿さまの口利き（10分の1）を持っていれば、買う画面のボタンでそのまま安く買える。物件名の色は、赤＝お金が足りない、緑＝自分の物件、青＝ほかの人の物件。</div></div>
   <div class="rule"><b class="sq st">季</b><div><b>物件の種類と季節の臨時収入</b>種類ごとに、年に一度の稼ぎどきがある：観光＝4月の桜まつり、水産＝6月の定置網と11月のかに漁、商業＝7月の大売り出し、農林＝9月の稲刈り、工業＝10月の見本市、食品＝1月の寒仕込み（8月は能登の観光・食品にキリコ祭り）。農林の物件は借金でも手放さなくてよい。</div></div>
   <div class="rule"><b class="sq dest">🚩</b><div><b>目的地</b>サイコロの目でちょうど止まると到着。一番に着くと援助金（年数が進むほど増える。距離は関係ない）。援助金でも返しきれない借金は帳消し。目的地は、その期間の候補16駅（2年ごとに入れかわる。3年決戦は1年ごと）からルーレットで決まる。<b>年数の短いゲームでは、前の目的地から遠すぎる駅と近すぎる駅は選ばれない</b>（3年なら10〜36マス。年数×12マスまで、最低36マス）。遠いときは、目的地の1〜9マスへ飛ぶ「白山おろし」や、北・南へ飛ぶ「風」のカードが助けになる。</div></div>
   <div class="rule"><b class="sq debt">⛄</b><div><b>ふぶき小僧</b>誰かが目的地に着くと、目的地からいちばん遠い人に付く。すれ違ったり追いついたりすると移る。手番の終わりにいたずらをし、長く付くと「大ふぶき」に変わる。</div></div>
   <div class="rule"><b class="sq debt">¥</b><div><b>お金が足りないとき</b>物件を半額で売って埋める。<b>農林の物件は売らなくてよい</b>。それでも足りなければ借金。</div></div>
-  <p class="rule-note">サイコロは1個。移動カード（のと急行・かが特急など）で2〜8個に増やせる。燃料（●）がある間なんども使え、給油駅で満タンに戻る。最終年の3月の決算で総資産（所持金＋物件の価格）が一番多い人の勝ち。<br>操作：大きなボタンを押していけば進む。駅名の札をタップすると、止まる前でもその駅の物件と最短距離が見られる（行き先えらびの最中も）。下の「買えるかな」で、買える物件のある駅に￥が出る（回る￥は全部買えば独占）。「会社情報」で各社長の会社情報、「設定」で途中からスピードや年数を変えられる。毎月オートセーブされ、タイトルの「つづきから」で再開できる。<br>地図はドラッグで移動、ホイール・ピンチで拡大縮小。キーボード：Space＝サイコロ、C＝カード、X＝その他、←→＝行き先えらび、Enter＝決定、M＝全体マップ、F＝追尾、Y＝買えるかな、R＝順位、I＝会社情報、＋－＝ズーム</p>
+  <p class="rule-note">サイコロは1個。移動カード（のと急行・かが特急など）で2〜8個に増やせる。燃料（●）がある間なんども使え、給油駅で満タンに戻る。最終年の3月の決算で総資産（所持金＋物件の価格）が一番多い人の勝ち。<br>操作：大きなボタンを押していけば進む。駅名の札をタップすると、止まる前でもその駅の物件と最短距離が見られる（行き先えらびの最中も）。下の「買えるかな」で、買える物件のある駅に￥が出る（回る￥は全部買えば独占）。「会社情報」で各社長の会社情報、「設定」で途中からスピードや年数を変えられる。毎月オートセーブされ、タイトルの「つづきから」で再開できる。<br>地図はドラッグで移動、ホイール・ピンチで拡大縮小。キーボード：Space＝サイコロ、C＝カード、X＝その他、←→＝行き先えらび、Enter＝決定、M＝全体マップ、F＝手番の人を追う、Y＝買えるかな、R＝順位、I＝会社情報、Z＝CPU早送り、L＝できごと、B＝音、O＝設定、H＝あそびかた、＋－＝ズーム</p>
+  <p class="rule-note credit"><b>クレジット</b><br>既存のゲームや鉄道会社とは関係のない、非公式の個人制作。駅の名前は石川県の地名で、物件や値段はゲームのための作りもの。<br>
+    湖の形：© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors（ODbL）／県境：<a href="https://github.com/dataofjapan/land" target="_blank" rel="noopener">dataofjapan/land</a>／地名の位置：国土地理院の住所検索で確認<br>
+    3D の表示：<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a>（MIT License）／音：オリジナル（Logic・GarageBand などの音源を使用）<br>
+    セーブと設定は、この端末のブラウザの中だけに保存する。</p>
 </template>
 
 <script type="module" src="game.js"></script>

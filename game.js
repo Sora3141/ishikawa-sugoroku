@@ -51,10 +51,11 @@ const speedNow = () => SPEED * (G.ff && G.players[G.cur]?.cpu ? RULE.SPEED_FF : 
 const wait = ms => sleep(ms * speedNow());
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('ishitetsu2:' + k)) ?? d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('ishitetsu2:' + k, JSON.stringify(v)); } catch { /* 保存できなくても遊べる */ } },
+  set(k, v) { try { localStorage.setItem('ishitetsu2:' + k, JSON.stringify(v)); return true; } catch { return false; /* 保存できなくても遊べる */ } },
 };
 const season = () => SEASON_OF(G.month);
 const TD = () => innerWidth < 700 ? 21 : 15; // 追いかけるときのカメラの距離（スマホは少し引く）
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;   // 端末の「動きを減らす」設定
 const hasHuman = () => G.players.some(p => !p.cpu);
 function fmt(m) {
   const neg = m < 0; m = Math.abs(Math.round(m));
@@ -75,7 +76,7 @@ const sqColor = n => n.type === 'card' ? CARD_TABLE[n.lv].color : SQ[n.type].col
 const Audio = createAudio(store);
 const SFX = new Proxy({}, { get: (_, k) => () => Audio.sfx(k) });   // SFX.coin() のように鳴らす
 const jingle = name => Audio.jingle(name);
-// 場面の BGM：船の航路の上なら船の曲、急行カードで走っているあいだは乗り物の曲（本家のように急行の組と上の組で2曲）、
+// 場面の BGM：船の航路の上なら船の曲、急行カードで走っているあいだは乗り物の曲、
 // ふぶき小僧が付いている人の番はその曲、ほかは季節の曲
 const SEASON_BGM = { 春: 'spring', 夏: 'summer', 秋: 'autumn', 冬: 'winter' };
 const RIDE_BGM = { noto: 'express', kaga: 'express', hakusan: 'express', kinpaku: 'liner', ryusei: 'liner' };
@@ -110,9 +111,10 @@ function viewArea() {
 function modal(html, btns = [['OK', true, 'primary']], bind, escVal, cls = '') {
   return new Promise(res => {
     const m = $('#modal'), body = $('#modalBody'), box = $('#modalBtns');
-    let closed = false;
-    m.className = cls;
-    const close = v => { if (closed) return; closed = true; m.hidden = true; G.modalEsc = null; G.modalKey = null; res(v); };
+    // 窓が出ている間は、うしろを操作できないようにする。下の案内から開いた窓は、閉じたら元のボタンにもどす
+    let closed = false; const from = document.activeElement?.closest('#guide, #destBox') && document.activeElement;
+    m.className = cls; $('#game').inert = true;
+    const close = v => { if (closed) return; closed = true; m.hidden = true; $('#game').inert = false; if (from?.isConnected) from.focus({ preventScroll: true }); G.modalEsc = null; G.modalKey = null; res(v); };
     body.innerHTML = html; box.innerHTML = '';
     btns.forEach(([label, val, cls = 'ghost']) => {
       const b = document.createElement('button');
@@ -122,7 +124,9 @@ function modal(html, btns = [['OK', true, 'primary']], bind, escVal, cls = '') {
     G.modalEsc = escVal !== undefined ? () => close(escVal) : null;
     m.hidden = false; body.parentElement.scrollTop = 0;
     bind?.(body, close);
-    (box.querySelector('.primary') || box.lastChild)?.focus({ preventScroll: true });
+    m.setAttribute('aria-label', body.querySelector('h2')?.textContent || '駅の物件を買う');
+    // 下にボタンのない窓（売る・捨てる など）は、押しまちがえないよう中のボタンでなく窓そのものに合わせる
+    (box.querySelector('.primary') || box.lastChild || body.parentElement).focus({ preventScroll: true });
   });
 }
 const mHead = (title, sub, artHTML, color) => `<div class="m-head" style="--head:${color}"><div class="art">${artHTML}</div><div><h2>${title}</h2><p>${sub}</p></div></div>`;
@@ -167,6 +171,7 @@ function slot({ title, value, tone = '', artHTML = '', sign = '+', mult = 1 }) {
     const close = () => { clearTimeout(timer); c.hidden = true; c.onclick = null; res(); };
     log(`${title}　${sign}${fmt(value)}${mult > 1 ? `×${mult}＝${sign}${fmt(value * mult)}` : ''}`);
     c.onclick = () => (!done ? finish() : multDone ? close() : boost());
+    if (calm()) return finish();
     const tick = now => {
       if (done) return;
       if (now - t0 >= dur) return finish();
@@ -176,12 +181,14 @@ function slot({ title, value, tone = '', artHTML = '', sign = '+', mult = 1 }) {
     requestAnimationFrame(tick);
   });
 }
+// 同じ場所に新しい数字が来たら、前の演出はそこでやめる（el.count がいまの演出の印。手番が替わったら render が消す）
 function countUp(el, from, to, ms = 900) {
-  const t0 = performance.now();
-  const tick = now => { const k = Math.min(1, (now - t0) / ms), e = 1 - (1 - k) ** 3; el.textContent = fmt(from + (to - from) * e); if (k < 1) requestAnimationFrame(tick); };
+  if (calm()) { el.count = null; el.textContent = fmt(to); return; }
+  const t0 = performance.now(), id = el.count = {};
+  const tick = now => { if (el.count !== id) return; const k = Math.min(1, (now - t0) / ms), e = 1 - (1 - k) ** 3; el.textContent = fmt(from + (to - from) * e); if (k < 1) requestAnimationFrame(tick); else el.count = null; };
   requestAnimationFrame(tick);
 }
-// 操作パネル。cls：cmd＝左下のコマンド窓（本家の「サイコロ・カード・その他」）、wide＝下の真ん中の横長の窓
+// 操作パネル。cls：cmd＝左下のコマンド窓、wide＝下の真ん中の横長の窓
 function dock(html, p, cls = 'cmd') {
   const d = $('#dock');
   d.className = html ? cls : '';
@@ -201,18 +208,19 @@ const steps = n => {
 // ---------- HUD ----------
 function render() {
   const me = G.players[G.cur], d = nodes[G.dest];
-  // 本家と同じ形：左に社長の印、1段目に名前と持ち金、2段目に目的地までのマスと年目、右に大きく月
+  // ：左に社長の印、1段目に名前と持ち金、2段目に目的地までのマスと年目、右に大きく月
   $('#boss').style.setProperty('--pc', me.color);
   $('#bossEmblem').innerHTML = avatar(G.cur, 66);
   $('#bossName').innerHTML = `${esc(me.name)}<small>社長</small>${me.cpu ? '<span class="tag">CPU</span>' : ''}${G.imp === G.cur ? `<span class="tag imp">⛄${impName()}</span>` : ''}`;
-  const bm = $('#bossMoney'); bm.classList.toggle('debt', me.money < 0); bm.dataset.money = G.cur;
-  if (me.shown === undefined || me.shown === me.money) bm.textContent = fmt(me.money);
+  const bm = $('#bossMoney'); if (bm.dataset.money !== String(G.cur)) bm.count = null;
+  bm.classList.toggle('debt', me.money < 0); bm.dataset.money = G.cur;
+  if (!bm.count && (me.shown === undefined || me.shown === me.money)) bm.textContent = fmt(me.money);
   $('#destBox').title = G.picking ? '目的地を決めている' : `目的地：${d.name}駅（援助金 ${fmt(G.bonus)}）。押すと地図で見られる`;
   $('#destBox').innerHTML = (G.picking ? `<span class="dname"><span class="flag">🚩</span><b>抽選中</b></span>`
     : `<span class="dname"><span class="flag">🚩</span><b>${d.name}</b><small>まで</small><b class="n">${G.dist[me.pos]}</b><small>マス</small></span>`)
     + `<span class="yr">${G.year}<small>年目</small></span>`;
   $('#cal').innerHTML = `<div class="mo">${G.month}<small>月</small></div><span class="season s-${season()}">${season()}</span>`;
-  // ほかの社長の順位は本家と同じく常には出さない（下の「順位」かコマンドの「その他」から見る）
+  // ほかの社長の順位は常には出さない（下の「順位」かコマンドの「その他」から見る）
   // 所持金の数字が動いて見えるように
   const mEl = $('[data-money]');
   if (me.shown !== undefined && me.shown !== me.money) countUp(mEl, me.shown, me.money, 700);
@@ -250,7 +258,7 @@ function propsHTML(st, p, mode, sel = new Set()) {
       right = poor ? `<button class="ghost" disabled>お金が足りない</button>`
         : `<span class="buy-ctl"><label class="pick ${room ? '' : 'off'}" title="${room ? 'えらんでまとめて買う' : 'これ以上はお金が足りない'}"><input type="checkbox" data-pick="${i}" aria-label="${esc(q.name)}をえらぶ" ${on ? 'checked' : ''} ${room ? '' : 'disabled'}><span>えらぶ</span></label><button class="gold-btn" data-buy="${i}">買う</button></span>`;
     } else right = `<span class="owner free">${poor ? 'お金が足りない' : '売り出し中'}</span>`;
-    // 本家と同じ色分け：お金が足りない＝赤、自分の物件＝緑、ほかの人の物件＝青
+    // 色分け：お金が足りない＝赤、自分の物件＝緑、ほかの人の物件＝青
     const tone = q.owner === me && me >= 0 ? 'mine' : q.owner >= 0 ? 'other' : poor ? 'poor' : '';
     return `<li class="prop ${q.owner >= 0 ? 'owned' : ''} ${tone} ${sel.has(i) ? 'picked' : ''}"><div><div class="pn">${catChip(q.cat)}${q.name}</div>
       <div class="pm">${fmt(q.price)}・収益率 ${q.rate}%（年 ${fmt(q.price * q.rate / 100)}）</div></div>${right}</li>`;
@@ -288,7 +296,7 @@ function sellProp(p, q, rate = RULE.SELL_RATE) {
   log(`💴${pname(idx(p))}は${nodes[q.st].name}の${q.name}を${fmt(v)}で手放した`);
   return v;
 }
-// 物件駅の買う画面（本家と同じく大きなパネル：上に社長と持ち金、まん中に物件の表、下に選んだ物件の説明、いちばん下にボタン）
+// 物件駅の買う画面（大きなパネル：上に社長と持ち金、まん中に物件の表、下に選んだ物件の説明、いちばん下にボタン）
 // ↑↓でえらぶ・Enter＝買う（えらんだ物件があればそれを全部）・Space＝えらぶ（まとめて買う用）・M＝まとめ買い（買えるだけえらぶ。もう一度で外す）・N＝値切りそろばん・K＝殿さまの口利き・Esc＝やめる
 async function stationShop(p, st) {
   const list = props.filter(q => q.st === st);
@@ -297,7 +305,7 @@ async function stationShop(p, st) {
   let cur = list.findIndex(q => q.owner < 0 && q.price <= p.money), close, done = '';
   if (cur < 0) cur = Math.max(0, list.findIndex(q => q.owner < 0));   // 定価で買えなくても、値引きのカードで買えるかもしれない
   const canBuy = q => q.owner < 0 && q.price <= p.money;
-  const buyNow = qs => { qs.forEach(q => buyProp(p, q)); sel.clear(); done = ''; render(); draw(); };
+  const buyNow = qs => { qs.forEach(q => buyProp(p, q)); sel.clear(); done = `${qs.length > 1 ? `${qs.length}件` : esc(qs[0].name)}を ${fmt(qs.reduce((a, q) => a + q.price, 0))} で買った`; render(); draw(); };
   const buyPicked = () => { if (sel.size) buyNow([...sel].sort((a, c) => list[a].price - list[c].price).map(k => list[k])); };
   // まとめ買い：安い順に買えるだけを「えらんだ」状態にする（買うのは購入ボタン）。もう全部えらんであれば外す
   const bulkKeys = () => bulkPlan(p, st).map(q => list.indexOf(q));
@@ -330,7 +338,7 @@ async function stationShop(p, st) {
         <span class="cur" aria-hidden="true"></span>
         <button class="chk" data-pick="${k}" ${x.owner < 0 && room ? '' : 'disabled'} aria-pressed="${sel.has(k)}" title="えらんでまとめて買う（Space）">${sel.has(k) ? '✓' : ''}</button>
         ${catChip(x.cat)}<span class="nm">${esc(x.name)}</span>
-        <span class="own">${x.owner >= 0 ? `<i style="background:${G.players[x.owner].color}"></i>${x.owner === me ? '自分' : esc(G.players[x.owner].name)}` : ''}</span>
+        <span class="own">${x.owner >= 0 ? `<i style="background:${G.players[x.owner].color}"></i>${x.owner === me ? '自分' : esc(G.players[x.owner].name)}` : tone === 'poor' ? 'お金が足りない' : ''}</span>
         <span class="pr">${fmt(x.price)}</span><span class="rt">${x.rate}%</span></li>`;
     }).join('');
     const meter = new Set(list.map(x => x.owner)).size === 1 && list[0].owner >= 0 ? `${list[0].owner === me ? '自分' : esc(G.players[list[0].owner].name)}が独占中（収益${RULE.MONO_MULT}倍）`
@@ -348,15 +356,15 @@ async function stationShop(p, st) {
       <div class="shop-info">
         <div class="si-name"><b>${esc(q.name)}</b><span>${catChip(q.cat)}${q.cat}物件${peakMonths(q) ? `（稼ぎどき ${peakMonths(q)}）` : ''}・${status}</span></div>
         <div class="si-yield">予想収益<span class="dots-line"></span><b>${fmt(q.price * q.rate / 100)}</b>！<small>（毎年3月の決算・${payback(q)}。独占なら${RULE.MONO_MULT}倍）</small></div>
-        <div class="si-meta">${meter}　${free ? (bulk.length ? `まとめ買いなら ${bulk.length}件・${fmt(bulkSum)}${bulk.length === free && canMono(st, me) ? '<b>→ 独占できる！</b>' : ''}` : 'いまの所持金で買える物件はない') : '売り出し中の物件はない'}
+        <div class="si-meta">${meter}　${free ? (bulk.length ? `いまの持ち金で ${bulk.length}件まで買える（${fmt(bulkSum)}）${bulk.length === free && canMono(st, me) ? '<b>→ 独占できる！</b>' : ''}` : 'いまの所持金で買える物件はない') : '売り出し中の物件はない'}
           ${sel.size ? `<br><b>えらんだ ${sel.size}件・${fmt(picked)}</b>（買ったあと ${fmt(p.money - picked)}）` : ''}${done ? `<br><b>${done}</b>` : ''}</div>
         ${discRow}
       </div>
       <div class="shop-btns">
         <button class="gbtn" data-act="close"><kbd>Esc</kbd>やめる</button><span class="sp"></span>
-        <button class="gbtn" data-act="bulk" ${bulk.length ? '' : 'disabled'} title="${bulk.length ? '安い順に買えるだけえらぶ（買うのは購入ボタン）' : 'いまの所持金で買える物件はない'}"><kbd>M</kbd>${bulkAll() ? 'まとめ買いを外す' : 'まとめ買い'}</button>
-        ${sel.size ? `<button class="gbtn primary" data-act="picked"><kbd>Enter</kbd>えらんだ${sel.size}件を購入</button>`
-          : `<button class="gbtn primary" data-act="buy" ${canBuy(q) ? '' : 'disabled'}><kbd>Enter</kbd>買う</button>`}
+        <button class="gbtn" data-act="bulk" ${bulk.length ? '' : 'disabled'} title="${bulk.length ? '安い順に買えるだけえらぶ（買うのは右のボタン）' : 'いまの所持金で買える物件はない'}"><kbd>M</kbd>${bulkAll() ? 'えらんだのを外す' : '買えるだけえらぶ'}</button>
+        ${sel.size ? `<button class="gbtn primary" data-act="picked"><kbd>Enter</kbd>${sel.size}件を買う（${fmt(picked)}）</button>`
+          : `<button class="gbtn primary" data-act="buy" ${canBuy(q) ? '' : 'disabled'}><kbd>Enter</kbd>買う${canBuy(q) ? `（${fmt(q.price)}）` : ''}</button>`}
       </div></div>`;
     const b = body();
     // えらんだ物件があるあいだは、行をもう一度押すと（1件だけ買わずに）えらぶ・外す
@@ -473,7 +481,7 @@ async function giveCard(p, id, silent) {
   else if (!silent) { board.fx(p.pos, CARDS[id].name, 'card'); toast(`${esc(p.name)}が${CARDS[id].name}を手に入れた`, 'evCard'); }
   log(`🃏${pname(idx(p))}は${CARDS[id].name}を手に入れた`);
 }
-// 本家のカード駅のように、画面のまん中の黄色いカプセルの窓でカード名が回って、手に入るカードで止まる
+// 画面のまん中の黄色いカプセルの窓でカード名が回って、手に入るカードで止まる
 async function cardRoulette(id) {
   const box = $('#capsule'), names = Object.keys(CARDS).filter(k => CARDS[k].kind !== 'junk').map(k => CARDS[k].name);
   box.innerHTML = `<div class="cap"><div class="cap-win"><div class="cap-reel"></div></div></div>`; box.hidden = false;
@@ -568,7 +576,7 @@ function choose(ends, p) {
     if (G.follow) board.fitNodes([p.pos, ...list], 2);
   });
 }
-// 駅のデータを見る（本家の虫メガネ）。止まる前でも、遠くの駅でも見られる
+// 駅のデータを見る。止まる前でも、遠くの駅でも見られる
 const viewer = () => { const p = G.players[G.cur]; return p.cpu ? G.players.find(q => !q.cpu) || p : p; };
 function stationInfo(id) {
   const v = viewer(), d = distFrom(v.pos)[id];
@@ -681,7 +689,7 @@ async function teleport(p, to, text) {
 }
 
 // ---------- 手番の操作（同じ場所の大きなボタンを押していけば進む） ----------
-// 本家と同じく、左下の小さな窓に「サイコロ・カード・その他」。↑↓でえらんで Enter（Space はいつでもサイコロ）
+// 左下の小さな窓に「サイコロ・カード・その他」。↑↓でえらんで Enter（Space はいつでもサイコロ）
 let lastCmd = 0;
 function commandMenu(p) {
   return new Promise(res => {
@@ -689,7 +697,7 @@ function commandMenu(p) {
     const MAIN = [['roll', 'サイコロ', `${RULE.BASE_DICE}個`], ['cards', 'カード', `${usable}/${p.cards.length}枚`, !p.cards.length], ['other', 'その他', '▸']];
     const OTHER = [['sell', '物件を売る', '', !mine(idx(p)).length], ['list', '物件一覧'], ['assets', 'いまの順位'], ['co', '会社情報'], ['back', 'もどる', '◂']];
     let items = MAIN, cur = lastCmd;
-    const done = v => { G.onKey = null; lastCmd = items === MAIN ? cur : 0; res(v); };
+    const done = v => { if (v === 'roll') store.set('rolled', true); G.onKey = null; lastCmd = items === MAIN ? cur : 0; res(v); };
     const act = v => {
       if (v === 'other') { items = OTHER; cur = 0; return draw(); }
       if (v === 'back') { items = MAIN; cur = 2; return draw(); }
@@ -699,6 +707,7 @@ function commandMenu(p) {
     function draw() {
       const d = dock(dockHead(p, items === MAIN ? 'Space：サイコロ' : 'Esc：もどる') + `<ul class="cmd">${items.map(([v, l, sub, off], k) =>
         `<li><button data-v="${v}" data-k="${k}" class="${k === cur ? 'on' : ''}" ${off ? 'disabled' : ''}><span class="cur" aria-hidden="true"></span>${l}<small>${sub || ''}</small></button></li>`).join('')}</ul>`, p);
+      d.classList.toggle('first', items === MAIN && !store.get('rolled', false));   // 一度もふったことがない人には「まずはここ」の札
       d.querySelectorAll('[data-v]').forEach(b => { b.onclick = () => act(b.dataset.v); b.onmouseenter = () => { if (cur !== +b.dataset.k) { cur = +b.dataset.k; d.querySelectorAll('.cmd button').forEach(x => x.classList.toggle('on', x === b)); } }; });
     }
     if (MAIN[cur]?.[3]) cur = 0;
@@ -746,7 +755,7 @@ async function useCard(p, k) {
   await cutin({ tone: 'card', artHTML: cardIcon(c.id), title: d.name, body: `${plain(i)}が使った`, ms: 1100 });
   if (d.kind === 'move') {
     c.fuel--; if (d.oneShot) p.cards.splice(k, 1);
-    board.setVehicle(i, c.id);   // 本家のように、その急行の列車に乗りかえて走る（手番の終わりにもどる）
+    board.setVehicle(i, c.id);   // その急行の列車に乗りかえて走る（手番の終わりにもどる）
     ride = RIDE_BGM[c.id] || null; fieldMusic();   // 走るあいだは乗り物の曲。止まったらいつもの曲へ
     try { await move(p, d.dice); } finally { ride = null; fieldMusic(); }
     return true;
@@ -977,7 +986,7 @@ async function duplicate(p) {
   else k = await modal(mHead('写し所', 'カードを1枚えらぶと、同じものがもう1枚もらえる', '📋', 'var(--sora)') + `<div class="hand-grid">${p.cards.map((c, j) => cardFace(c, `data-k="${j}" ${CARDS[c.id].kind === 'junk' ? 'disabled' : ''}`)).join('')}</div>`, [['写さない', -1]], (b, close) => b.querySelectorAll('[data-k]').forEach(x => { x.onclick = () => close(+x.dataset.k); }), -1);
   if (k >= 0) await giveCard(p, p.cards[k].id);
 }
-// お参り所（本家の精霊教会駅にあたる）：いらないカードはただでお祓い、お賽銭でカードを1枚さずかる
+// お参り所：いらないカードはただでお祓い、お賽銭でカードを1枚さずかる
 async function shrine(p, n) {
   const i = idx(p), where = n.label || SQ.jinja.name, junk = p.cards.filter(c => CARDS[c.id].kind === 'junk');
   if (junk.length) {
@@ -1107,6 +1116,16 @@ async function opening() {
   await stageWait(autoStage() ? 1800 : 4200);
   stageClose();
 }
+// はじめて遊ぶ人への短い案内（一度だけ）：何をめざすか・何をするか・どうすれば勝ちか
+async function firstGuide() {
+  if (!hasHuman() || store.get('guided', false)) return;
+  await modal(mHead('このゲームの流れ', 'これだけ知っていれば遊べる', art('evGoal', '🚩'), 'var(--kusa)') + `<ol class="flow">
+    <li><b>目的地をめざす</b>サイコロをふって、いちばんに着くと援助金がもらえる。いまの目的地は<b class="hl">${nodes[G.dest].name}駅</b></li>
+    <li><b>駅で物件を買う</b>白い札の駅に止まったら買える。毎年3月に収益が入る</li>
+    <li><b>お金と物件の合計で勝負</b>${G.years}年目の3月の決算で、総資産がいちばん多い社長の勝ち</li></ol>
+    <p class="vol-note">くわしいルールは、下の「あそびかた」でいつでも読める。</p>`, [['はじめる', true, 'primary']], null, true);
+  store.set('guided', true);
+}
 // 新しい年のはじまり（4月）
 async function newYearScene() {
   board.setSeason('春'); Audio.bgm(null); jingle('newyear');
@@ -1121,7 +1140,7 @@ function destHead() {
   const span = G.mode === 'sprint' ? RULE.DEST.spanSprint : RULE.DEST.span, a = destPeriod() * span + 1, b = Math.min(a + span - 1, G.years);
   return `${a === b ? `${a}年目` : `${a}〜${b}年目`}の目的地候補 ${G.cands.length}駅`;
 }
-// 目的地の候補 16 駅（期間ごと）：盤を北から南へ bands 本の帯に分けて、帯ごとに同じ数ずつ物件駅を選ぶ（本家の候補も全国にばらけている）
+// 目的地の候補 16 駅（期間ごと）：盤を北から南へ bands 本の帯に分けて、帯ごとに同じ数ずつ物件駅を選ぶ
 function destPeriod() { const D = RULE.DEST; return Math.floor((G.year - 1) / (G.mode === 'sprint' ? D.spanSprint : D.span)); }
 function destPool() {
   const per = destPeriod(); G.destPools ||= {};
@@ -1168,7 +1187,7 @@ async function arrive(p) {
   const flag = p.fx.tora, bonus = G.bonus * (flag ? 2 : 1); p.fx.tora = false;
   await slot({ title: flag ? '援助金（大漁旗で2倍！）' : '援助金', value: bonus, tone: 'gold', artHTML: art('evGoal', '🎉') });
   p.money += bonus;
-  // 本家と同じく、援助金を受け取ってもまだ借金が残るなら、その分は帳消し
+  // 援助金を受け取ってもまだ借金が残るなら、その分は帳消し
   if (p.money < 0 && RULE.DEBT_ON_ARRIVAL === 'wipe') { log(`📜${pname(i)}の援助金で返しきれない借金 ${fmt(-p.money)} は帳消しになった`); p.money = 0; }
   render();
   // 目的地からいちばん遠い人にふぶき小僧が付く
@@ -1195,12 +1214,12 @@ async function sellMenu(p, forced) {
         + `<ul class="props">${list.map((q, k) => `<li class="prop"><div><div class="pn">${catChip(q.cat)}${nodes[q.st].name}・${q.name}</div>
           <div class="pm">買値 ${fmt(q.price)}・年収益 ${fmt(q.price * q.rate / 100)}</div></div>
           <button class="gold-btn" data-sell="${k}">${fmt(round10(q.price * RULE.SELL_RATE))}で売る</button></li>`).join('')}</ul>`;
-      body.querySelectorAll('[data-sell]').forEach(b => { b.onclick = () => { sellProp(p, list[+b.dataset.sell]); SFX.coin(); render(); draw(); }; });
+      body.querySelectorAll('[data-sell]').forEach(b => { b.onclick = () => { sellProp(p, list[+b.dataset.sell]); SFX.coin(); render(); draw(); const l = body.querySelectorAll('[data-sell]'); l[Math.min(+b.dataset.sell, l.length - 1)]?.focus({ preventScroll: true }); }; });
     };
     draw();
   }, forced ? undefined : 'x');
 }
-const SAFE_CAT = '農林'; // 本家と同じく、農林の物件は借金でも手放さなくてよい
+const SAFE_CAT = '農林'; // 農林の物件は借金でも手放さなくてよい
 async function shortfall(p) {
   if (p.money >= 0) return;
   const i = idx(p);
@@ -1219,7 +1238,7 @@ async function shortfall(p) {
 }
 
 // ---------- ふぶき小僧（厄介者）の悪さ ----------
-// 本家のボンビーと同じく、付いて何か月かたつと、ときどき別の姿に変身して数か月で元に戻る。名前と中身はオリジナル
+// 付いて何か月かたつと、ときどき別の姿に変身して数か月で元に戻る。名前と中身はオリジナル
 // w：変身先に選ばれる重み、months：その姿でいる月数、strong：曲が大ふぶきの曲になる強い姿
 const IMP_KINDS = {
   normal:   { name: 'ふぶき小僧' },
@@ -1259,7 +1278,7 @@ async function mischief(p) {
     return say(`${sold.map(q => q.name).join('・')}を勝手に半額で売りとばした（${fmt(got)}）`);
   }
   if (kind === 'buyCard' || kind === 'buyCard3') {
-    const pool = Object.keys(CARDS).filter(id => CARDS[id].shop !== false && CARDS[id].tier <= (kind === 'buyCard' ? 1 : 2)), id = pick(pool), cost = CARDS[id].price * (kind === 'buyCard' ? 1 : 2);   // カードを本家の値段にしたので、ふつうは定価・大ふぶきは2倍（前は2倍・3倍）
+    const pool = Object.keys(CARDS).filter(id => CARDS[id].shop !== false && CARDS[id].tier <= (kind === 'buyCard' ? 1 : 2)), id = pick(pool), cost = CARDS[id].price * (kind === 'buyCard' ? 1 : 2);   // ふつうは定価・大ふぶきは2倍（前は2倍・3倍）
     p.money -= cost; board.fx(p.pos, '-' + fmt(cost), 'minus');
     await say(`${CARDS[id].name}を${fmt(cost)}で勝手に${kind === 'buyCard' ? '' : '高く'}買ってきた`);
     if (p.cards.length < RULE.MAX_CARDS) await giveCard(p, id, true);
@@ -1404,7 +1423,7 @@ async function monthStart() {
   }
   await tennyo();
 }
-// ---------- 神様（本家の福の神・運命の女神様にあたる。名前と中身はオリジナル） ----------
+// ---------- 神様 ----------
 const godArt = (k, e) => art(ART[k] ? k : null, e);
 // 雪見の福の神：冬のマイナス駅で低い確率で出て、マイナスを打ち消し、8月のプラス駅の何倍ものお金をくれる
 async function fukunokami(p) {
@@ -1507,7 +1526,7 @@ function assetView(title = '資産くらべ') {
       <h3>総資産の移り変わり</h3>${chartSVG() || '<p class="chart-empty">決算（3月）のたびに、ここに線がのびていく</p>'}`;
   return modal(html, [['閉じる', 0, 'primary']], null, 0);
 }
-// 会社情報（本家の「会社情報」：総資産・持ち金・物件数・物件一覧）
+// 会社情報
 function companyView(i) {
   const p = G.players[i], my = mine(i), order = G.players.map((_, k) => k).sort((a, b) => assets(b) - assets(a));
   const sts = [...new Set(my.map(q => q.st))].sort((a, b) => nodes[a].gy - nodes[b].gy);
@@ -1542,19 +1561,25 @@ function bindSound(b) {
     document.querySelectorAll('#snd, #sndTitle').forEach(btn => setPressed(btn, Audio.conf.on));
   }; });
 }
-// ゲーム中の設定（本家の「設定を変える」：スピード・終了年数・音）
+// ゲーム中の設定
 function settingsView() {
   let sp = SPEED, yr = G.years;
   const opts = [['ゆっくり', 1.4], ['ふつう', 1], ['はやい', 0.55], ['さいそく', 0.25]], yrs = [1, 3, 5, 10, 20].filter(y => y >= G.year);
   return modal(mHead('設定', 'ゲームの途中でも変えられる', '⚙', 'var(--kon)')
     + `<div class="cfg-rows"><span>演出のスピード</span><div class="seg" id="cfgSp">${opts.map(([l, v]) => `<button role="radio" aria-checked="${v === sp}" data-sp="${v}">${l}</button>`).join('')}</div>
       <span>終了年数<small>（いま${G.year}年目）</small></span><div class="seg" id="cfgYr">${yrs.map(y => `<button role="radio" aria-checked="${y === yr}" data-yr="${y}">${y}年</button>`).join('')}</div>
-      <i class="sep"></i>${soundHTML(true)}</div><p class="vol-note">音はえらぶとすぐ変わる（「やめる」でももどらない）</p>`,
+      <i class="sep"></i><span>画質</span><div class="seg" data-now="q">${[['高', 'high'], ['中', 'mid'], ['低', 'low']].map(([l, v]) => `<button role="radio" aria-checked="${v === board.quality()}" data-v="${v}">${l}</button>`).join('')}</div>
+      <span>手番の人を追う</span><div class="seg" data-now="f">${[['する', true], ['しない', false]].map(([l, v]) => `<button role="radio" aria-checked="${v === G.follow}" data-v="${v}">${l}</button>`).join('')}</div>
+      ${soundHTML(true)}</div><p class="vol-note">線より下はえらぶとすぐ変わる（「やめる」でももどらない）</p>`,
   [['やめる', false], ['変える', true, 'primary']], b => {
     bindSound(b);
+    b.querySelectorAll('[data-now] button').forEach(x => { x.onclick = () => {
+      if (x.parentElement.dataset.now === 'q') { board.setQuality(x.dataset.v); store.set('quality', x.dataset.v); } else setFollow(x.dataset.v === 'true');
+      x.parentElement.querySelectorAll('button').forEach(y => y.setAttribute('aria-checked', y === x));
+    }; });
     b.querySelectorAll('[data-sp]').forEach(x => { x.onclick = () => { sp = +x.dataset.sp; b.querySelectorAll('[data-sp]').forEach(y => y.setAttribute('aria-checked', y === x)); }; });
     b.querySelectorAll('[data-yr]').forEach(x => { x.onclick = () => { yr = +x.dataset.yr; b.querySelectorAll('[data-yr]').forEach(y => y.setAttribute('aria-checked', y === x)); }; });
-  }, false).then(ok => {
+  }, false, 'wide').then(ok => {
     if (!ok) return;
     SPEED = sp; cfg.speed = sp; if (yr !== G.years) { G.years = yr; log(`⚙終了年数を${yr}年に変えた`); }
     store.set('setup', cfg); render(); toast('設定を変えた');
@@ -1637,7 +1662,7 @@ async function turn(p) {
   if (p.fx.slow > 0) p.fx.slow--;
   if (p.fx.low > 0) p.fx.low--;
 }
-// 厄介者に押し付けられたカード（本家のデビル系）：持っている間、毎月お金を取られ、決まった月数で消える
+// 厄介者に押し付けられたカード：持っている間、毎月お金を取られ、決まった月数で消える
 async function devilDrain(p) {
   const bad = p.cards.filter(c => CARDS[c.id].drain);
   if (!bad.length) return;
@@ -1648,11 +1673,26 @@ async function devilDrain(p) {
   await cutin({ tone: 'storm', artHTML: cardIcon(bad[0].id), title: 'いらないカード', body: `${plain(i)}は${[...new Set(bad.map(c => CARDS[c.id].name))].join('と')}に<b class="hl">${fmt(take)}</b>取られた${gone.length ? `<br>${gone.join('・')}は消えた` : ''}`, ms: 1600 });
 }
 const SAVE_V = 3;   // 盤面（マスの並び）が変わったら上げる。古いセーブは「つづきから」に出さない
-// オートセーブ（本家と同じく毎月）。月のはじめの状態を保存し、つづきはその月から
+// オートセーブ（毎月）。月のはじめの状態を保存し、つづきはその月から
 const SAVE_KEYS = ['cands', 'destPools', 'mode', 'rankHist', 'cur', 'year', 'month', 'years', 'dest', 'from', 'bonus', 'imp', 'impKind', 'impAge', 'impStrong', 'drops', 'tennyo', 'hist', 'cpuLv'];
+let saveWarned = false;
 function autosave() {
-  store.set('save', { v: SAVE_V, at: Date.now(), speed: SPEED, g: Object.fromEntries(SAVE_KEYS.map(k => [k, G[k]])),
+  const ok = store.set('save', { v: SAVE_V, at: Date.now(), speed: SPEED, g: Object.fromEntries(SAVE_KEYS.map(k => [k, G[k]])),
     players: G.players.map(({ shown, ...p }) => p), owners: props.map(q => q.owner), cardLv: nodes.map(n => n.type === 'card' ? n.lv : 0) });
+  if (!ok && !saveWarned) { saveWarned = true; toast('この端末に保存できなかった（「つづきから」は使えない）'); }
+}
+// つづきから遊べる形かを確かめて返す。欠けている・こわれているセーブは null（消さずに置いておき、新しく始めたら上書きされる）
+function loadSave() {
+  const sv = store.get('save', null), num = Number.isFinite;
+  if (sv?.v !== SAVE_V) return null;
+  try {
+    const g = sv.g, n = sv.players.length;
+    const ok = n >= 2 && n <= 4 && num(sv.speed) && ['year', 'month', 'years', 'cur', 'bonus'].every(k => num(g[k])) && g.month >= 1 && g.month <= 12 && g.cur >= 0 && g.cur < n
+      && nodes[g.dest] && g.imp >= -1 && g.imp < n && Array.isArray(g.hist)
+      && sv.players.every(p => typeof p.name === 'string' && num(p.money) && nodes[p.pos] && p.fx && Array.isArray(p.cards) && p.cards.every(c => CARDS[c.id]))
+      && sv.owners.length === props.length && sv.owners.every(o => Number.isInteger(o) && o >= -1 && o < n) && sv.cardLv.length === nodes.length;
+    return ok ? sv : null;
+  } catch { return null; }
 }
 async function loop() {
   for (;;) {
@@ -1672,40 +1712,49 @@ async function loop() {
 }
 
 // ---------- 操作の共通処理 ----------
+// 窓の中のボタンを矢印キーでえらぶ（決めるのは Enter・Space）。まだどれもえらんでいないときの Enter は、最初のボタンをえらぶだけ
+function modalMove(e) {
+  const inBody = $('#modalBody').querySelector('button:not(:disabled)'), at = document.activeElement;
+  const d = ['ArrowDown', 'ArrowRight'].includes(e.key) ? 1 : ['ArrowUp', 'ArrowLeft'].includes(e.key) ? -1 : 0;
+  const start = !at?.matches('#modal button') && (e.key === 'Enter' || e.code === 'Space');
+  if (!inBody || (!d && !start)) return;
+  e.preventDefault();
+  const list = [...document.querySelectorAll('#modal button:not(:disabled)')], k = list.indexOf(at);
+  const b = list[k < 0 ? (d < 0 ? list.length - 1 : 0) : (k + d + list.length) % list.length];
+  b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest' }); SFX.ui();
+}
 document.addEventListener('keydown', e => {
   if (e.target.matches('input, select, textarea')) return;
-  if (!$('#modal').hidden) { if (G.modalKey?.(e)) return; if (e.key === 'Escape') G.modalEsc?.(); return; }
+  if (!$('#modal').hidden) { if (G.modalKey?.(e)) return; if (e.key === 'Escape') G.modalEsc?.(); else modalMove(e); return; }
   if (!$('#stage').hidden && (e.key === 'Enter' || e.code === 'Space')) { e.preventDefault(); G.stageKey?.(); return; }
   for (const id of ['#cutin', '#slot']) if (!$(id).hidden && (e.key === 'Enter' || e.code === 'Space')) { e.preventDefault(); $(id).click(); return; }
   if (e.target.matches('button') && (e.key === 'Enter' || e.code === 'Space') && !G.choosing) return;
   G.onKey?.(e);
 });
 const setPressed = (btn, on) => btn.setAttribute('aria-pressed', on);
-const QNAMES = { high: '高', mid: '中', low: '低' };
+const setFollow = on => { G.follow = on; if (on) board.track(G.cur, TD()); };
 function bindTools() {
+  // マウス・指で押したあとはボタンから離れる（残っていると、次の Space がサイコロでなくそのボタンに効いてしまう）
+  $('#guide').addEventListener('click', e => { if (e.detail) document.activeElement?.blur(); }, true);
   $('#zIn').onclick = () => board.zoom(1 / 1.3);
   $('#zOut').onclick = () => board.zoom(1.3);
   $('#zFit').onclick = () => board.fitAll();
-  $('#follow').onclick = () => { G.follow = !G.follow; setPressed($('#follow'), G.follow); if (G.follow) board.track(G.cur, TD()); };
   $('#ff').onclick = () => { G.ff = !G.ff; setPressed($('#ff'), G.ff); };
   $('#yen').onclick = () => { G.yen = !G.yen; setPressed($('#yen'), G.yen); buyMarks(); if (G.yen) toast(`￥＝${esc(viewer().name)}が買える物件のある駅。回る￥は全部買えば独占`); };
   // ほかの画面（買い物など）を開いているときは重ねない
   $('#co').onclick = () => { if ($('#modal').hidden) companyView(idx(viewer())); };
   $('#cfg').onclick = () => { if ($('#modal').hidden) settingsView(); };
-  const q = $('#quality');
-  const showQ = () => { q.textContent = '画質' + QNAMES[board.quality()]; };
-  q.onclick = () => { board.setQuality({ high: 'mid', mid: 'low', low: 'high' }[board.quality()]); store.set('quality', board.quality()); showQ(); };
-  showQ();
   setPressed($('#snd'), Audio.conf.on);
   $('#snd').onclick = () => { Audio.set('on', !Audio.conf.on); setPressed($('#snd'), Audio.conf.on); toast(Audio.conf.on ? '♪ 音を出す' : '音を消した'); };
   $('#help').onclick = () => modal(mHead('あそびかた', 'いしかわ鉄道すごろく', '📖', 'var(--kusa)') + `<div class="rules">${$('#rulesTpl').innerHTML}</div>`, [['閉じる', 0, 'primary']], null, 0, 'wide');
   $('#destBox').onclick = () => board.focusNode(G.dest, 16);
   $('#rank').onclick = () => { if ($('#modal').hidden) assetView('いまの順位'); };
   $('#feedToggle').onclick = () => { const o = $('#feed').classList.toggle('open'); $('#feedToggle').setAttribute('aria-expanded', o); };
-  // 下の案内のキー（本家のボタン案内と同じく、押しても使える）
-  const KEYS = { r: '#rank', '-': '#zOut', '+': '#zIn', '=': '#zIn', m: '#zFit', f: '#follow', y: '#yen', i: '#co' };
+  // 下の案内のキー
+  const KEYS = { z: '#ff', l: '#feedToggle', b: '#snd', o: '#cfg', h: '#help', r: '#rank', '-': '#zOut', '+': '#zIn', '=': '#zIn', m: '#zFit', y: '#yen', i: '#co' };
   document.addEventListener('keydown', e => {
     if (e.target.matches('input, select, textarea') || !$('#modal').hidden || !$('#stage').hidden || e.metaKey || e.ctrlKey) return;
+    if (e.key === 'f') { setFollow(!G.follow); toast(G.follow ? '手番の人を追いかける' : '追いかけるのをやめた'); return; }
     const b = KEYS[e.key]; if (b) { e.preventDefault(); $(b).click(); }
   });
 }
@@ -1718,12 +1767,12 @@ function autoQuality() {
     // 画面の更新が遅く、しかも描画に時間がかかっているときだけ下げる
     // （省電力モードなどで 30 回/秒に抑えられているだけなら下げない）
     const slow = board.fps < 27 || (board.fps < 45 && board.cost > 8);
-    if (slow && board.quality() !== 'low') { board.setQuality(board.quality() === 'high' ? 'mid' : 'low'); $('#quality').textContent = '画質' + QNAMES[board.quality()]; }
+    if (slow && board.quality() !== 'low') { board.setQuality(board.quality() === 'high' ? 'mid' : 'low'); }
   }, 2500);
 }
 
 // ---------- タイトル・設定画面 ----------
-// 本家と同じ順に進む：タイトル（ボタンを押してね）→ 遊び方（ひとりで・みんなで）→ モード（いつもの・3年決戦）→ 年数 → 社長の登録 → 確認 → 出発
+// 順に進む：タイトル（ボタンを押してね）→ 遊び方（ひとりで・みんなで）→ モード（いつもの・3年決戦）→ 年数 → 社長の登録 → 確認 → 出発
 // 窓はゲーム中のコマンド窓と同じ見た目。↑↓でえらび、←→で値をかえ、Enterで決定、Escでもどる（マウス・タップでも同じ）
 const DEF = { slots: [['あなた', 'human'], ['CPU加賀', 'cpu'], ['CPU能登', 'cpu'], ['プレイヤー4', 'none']], years: 3, speed: 1, cpuLv: 1, style: 'solo', mode: 'normal' };
 const cfg = { ...DEF, ...store.get('setup', {}) };
@@ -1749,8 +1798,8 @@ function fixSlots() {
 }
 const SCREENS = {
   style() {
-    const sv = store.get('save', null), has = sv?.v === SAVE_V;
-    const info = has ? `${sv.g.year}年目 ${sv.g.month}月・${sv.players.map(p => esc(p.name)).join('・')}（${new Date(sv.at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}）` : 'セーブデータがない';
+    const sv = loadSave(), has = !!sv, broken = !sv && store.get('save', null)?.v === SAVE_V;
+    const info = has ? `${sv.g.year}年目 ${sv.g.month}月・${sv.players.map(p => esc(p.name)).join('・')}（${new Date(sv.at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}）` : broken ? 'セーブデータがこわれていて読めない' : 'セーブデータがない';
     return {
       html: tsHead('メニュー', 'どうやって遊ぶ？') + `<div class="ts-list">${tsItem('solo', 'ひとりで遊ぶ', 'CPUの社長と対戦する')}${tsItem('party', 'みんなで遊ぶ', '2〜4人で、この画面をかわりばんこに使う')}${tsItem('resume', 'つづきから', info, has ? '' : 'disabled')}${tsItem('rules', 'あそびかた', 'マスの種類とルール')}</div>`,
       act: k => {
@@ -1909,7 +1958,7 @@ function setupScreen() {
   tsShow('title');
 }
 async function resume() {
-  const sv = store.get('save', null);
+  const sv = loadSave(); if (!sv) return tsShow('style');
   Object.assign(G, sv.g); G.players = sv.players; SPEED = sv.speed;
   if (!IMP_KINDS[G.impKind]) G.impKind = sv.g.impLv ? 'king' : 'normal';   // 前の形のセーブ（大ふぶき＝impLv 1）
   G.drops ??= [];
@@ -1950,6 +1999,7 @@ async function start() {
   await wait(400);
   await opening();
   await announceDest(true);
+  await firstGuide();
   loop();
 }
 // 検証用（ブラウザから状態を見る）

@@ -1000,7 +1000,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   }
   bed.receiveShadow = true; scene.add(bed, rails, ties);
   const harbor = {};   // Blender の模型に差しかえる海の小物（桟橋の床・杭・橋脚）
-  // ---------- 船の航路（本家の港駅と航路）：海の上は白い点線。港の駅から海へおりるところは木の桟橋 ----------
+  // ---------- 船の航路：海の上は白い点線。港の駅から海へおりるところは木の桟橋 ----------
   {
     const DASH = [-.5, -.17, .17, .5], hY = n => low[n.id] ? SEA_SQ + .07 : LAND + .16;
     const dash = new THREE.InstancedMesh(box(.2, .03, .07), flat('#ffffff'), Math.max(1, seaPairs.length * DASH.length));
@@ -1039,7 +1039,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
       x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowOffsetY = 3; x.shadowBlur = 2; x.fillStyle = fg; x.fillText(sym, 64, 70);
     });
   }
-  // 本家と同じく、プラス（青）・マイナス（赤）・カード（黄）のマスは字を書かず色だけで見分ける。このゲームで足したマスは字を残す
+  // プラス（青）・マイナス（赤）・カード（黄）のマスは字を書かず色だけで見分ける。このゲームで足したマスは字を残す
   const SQ_KINDS = { plus: { ...SQ.plus, sym: '' }, minus: { ...SQ.minus, sym: '' }, shop: SQ.shop, warp: SQ.warp, lot: SQ.lot, dup: SQ.dup, home: SQ.home, jinja: SQ.jinja,
     card0: { color: CARD_TABLE[0].color, sym: '' }, card1: { color: CARD_TABLE[1].color, sym: '上' }, card2: { color: CARD_TABLE[2].color, sym: '特' } };
   const sqGeo = box(.72, .12, .72), sqMesh = {};
@@ -1579,14 +1579,14 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     });
   }
   // ---------- 線路の上を走る ----------
-  // コマはいつもレールの中心線の上にいる。同じマスに何台かいるときは重なる（本家と同じ）
+  // コマはいつもレールの中心線の上にいる。同じマスに何台かいるときは重なる
   const railY = id => low[id] ? SEA_SQ + .06 : LAND + (nodes[id].type === 'st' ? .2 : .16);
   const center = id => { const n = nodes[id], [x, z] = W(n.gx, n.gy); return new THREE.Vector3(x, railY(id), z); };
   const dirOf = (a, b) => { const p = center(a), q = center(b); return new THREE.Vector3(Math.sign(q.x - p.x), 0, Math.sign(q.z - p.z)); };
   const headingVec = yaw => new THREE.Vector3(Math.round(Math.sin(yaw)), 0, Math.round(Math.cos(yaw)));
   const yawOf = d => Math.atan2(d.x, d.z);
   const hasLink = (id, d) => adj[id].some(v => dirOf(id, v).dot(d) > .9);
-  // 止まる場所はいつもマスの中心。同じマスに何台かいても並べずに重ねる（本家と同じ）
+  // 止まる場所はいつもマスの中心。同じマスに何台かいても並べずに重ねる
   const parkSpot = (i, id, head) => ({ pos: center(id), head: head.clone() });
   // 置くときの向き：うしろに線路がある向き（＝その線路から来た向き）
   function restHeading(t, id) {
@@ -1734,7 +1734,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   const setCurrent = i => { curPlayer = i; tokens.forEach((t, k) => { t.ring.visible = k === i; }); };
 
   // ---------- 厄介者：ふぶき小僧（わらの帽子と蓑をつけた雪ん子。three.js で組み立てた模型） ----------
-  // 本家の貧乏神のように、付いた人の列車のそばに浮かんでついて回る。登場・乗り移り・大ふぶきへの変身・いたずら・居眠りの動きがある
+  // 付いた人の列車のそばに浮かんでついて回る。登場・乗り移り・大ふぶきへの変身・いたずら・居眠りの動きがある
   const strawTex = canvasTex(256, 128, (x, w, h) => {
     x.fillStyle = '#c99a52'; x.fillRect(0, 0, w, h);
     for (let k = 0; k < 150; k++) {
@@ -2082,7 +2082,7 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     destId = id; const n = nodes[id], [x, z] = W(n.gx, n.gy);
     beam.position.set(x, LAND + 4.5, z); if (flagNew) { flag.position.set(x + (FQ === 'left' ? -.42 : .42), LAND + .26, z + .42); flag.scale.setScalar(1.2); }   // 新しい旗は台ごとホームの手前右のすみに立てる（駅舎は手前に建たない）。布は +x へなびくので、右のすみなら駅の外へ出て、着いた駒を隠さない。?flag=left で前の左のすみ
     else flag.position.set(x + .35, stTop(id) - .15, z + .1); destRing.position.set(x, LAND + .22, z);
-    labels.forEach((l, k) => l.el.classList.toggle('dest', k === id));
+    labels.forEach((l, k) => l.el.classList.toggle('dest', k === id)); labelsDirty = true;
   }
 
   // ---------- 行き先えらび（候補の輪と経路の点） ----------
@@ -2211,9 +2211,11 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   {
     const ptrs = new Map(); let moved = 0, last = null;
     canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; });
+    let hoverAt = null;   // 指していないときの駅さがしは、1フレームに1回だけ
+    const hover = () => { const id = nodeAtScreen(...hoverAt); hoverAt = null; if (id !== last) { last = id; if (id >= 0) onHover?.(id); } };
     canvas.addEventListener('pointermove', e => {
       const old = ptrs.get(e.pointerId);
-      if (!old) { const id = nodeAtScreen(e.clientX, e.clientY); if (id !== last) { last = id; if (id >= 0) onHover?.(id); } return; }
+      if (!old) { if (!hoverAt) requestAnimationFrame(hover); hoverAt = [e.clientX, e.clientY]; return; }
       moved += Math.abs(e.clientX - old[0]) + Math.abs(e.clientY - old[1]);
       if (ptrs.size === 1 && moved > 4) {
         const a = groundAt(...old), b = groundAt(e.clientX, e.clientY);
@@ -2240,13 +2242,17 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
   }
   addEventListener('resize', resize);
   const v = new THREE.Vector3();
+  const calmMq = matchMedia('(prefers-reduced-motion: reduce)');   // 端末の「動きを減らす」設定
+  // 駅名の札：カメラ・画面の大きさ・札の見た目（labelsDirty）が変わったときだけ置き直す。画面の大きさは1フレームに1回だけ測る
+  const lastCam = new THREE.Matrix4(), lastProj = new THREE.Matrix4();
+  let cw = 0, ch = 0, labelsDirty = true;
   const toScreen = (p, el, minK = .55, maxK = 1.15) => {
     v.copy(p).project(camera);
     const on = v.z < 1 && Math.abs(v.x) < 1.15 && Math.abs(v.y) < 1.2;
-    el.style.display = on ? '' : 'none';
+    const disp = on ? '' : 'none'; if (el.style.display !== disp) el.style.display = disp;
     if (!on) return;
     const k = Math.min(maxK, Math.max(minK, 22 / camera.position.distanceTo(p)));
-    el.style.transform = `translate(${(v.x + 1) / 2 * canvas.clientWidth}px,${(1 - v.y) / 2 * canvas.clientHeight}px) translate(-50%,-100%) scale(${k.toFixed(3)})`;
+    el.style.transform = `translate(${(v.x + 1) / 2 * cw}px,${(1 - v.y) / 2 * ch}px) translate(-50%,-100%) scale(${k.toFixed(3)})`;
   };
   let lastT = performance.now(), fpsAcc = 0, fpsN = 0, costAcc = 0;
   const api = { fps: 60, cost: 0 };   // cost：1フレームの処理にかかった時間（ms）
@@ -2256,11 +2262,15 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     if (fpsAcc > 1) { api.fps = fpsN / fpsAcc; api.cost = costAcc / fpsN; fpsAcc = fpsN = costAcc = 0; }
     const work0 = performance.now();
     if (cam.track !== null && tokens[cam.track]) cam.want.copy(tokens[cam.track].pos).setY(LAND);
-    const k = 1 - Math.exp(-dt * 6);
+    const calm = calmMq.matches, k = calm ? 1 : 1 - Math.exp(-dt * 6);
     cam.target.lerp(cam.want, k); cam.dist += (cam.wantDist - cam.dist) * k;
-    resize(); applyCamera();
+    // ほとんど着いたら、ぴったり止める（止まっているあいだは札を置き直さずにすむ）
+    if (cam.target.distanceToSquared(cam.want) < 1e-6) cam.target.copy(cam.want);
+    if (Math.abs(cam.wantDist - cam.dist) < 1e-3) cam.dist = cam.wantDist;
+    resize(); applyCamera(); camera.updateMatrixWorld();
+    if (cw !== canvas.clientWidth || ch !== canvas.clientHeight) { cw = canvas.clientWidth; ch = canvas.clientHeight; labelsDirty = true; }
     if (Q.shadows) { sun.target.position.copy(cam.target); sun.position.copy(cam.target).add(new THREE.Vector3(-13, 16, 7)); }
-    const t = now / 1000;
+    const t = now / 1000, ts = calm ? 0 : t;   // ts：景色の動き（波・雲・船・湯気）の時計。「動きを減らす」なら止める
     tokens.forEach((tk, i) => {
       if (i === curPlayer) { tk.ring.position.set(tk.g.position.x, tk.g.position.y + .07, tk.g.position.z); tk.ring.scale.setScalar(1 + Math.sin(t * 5) * .08); }
       toScreen(tk.g.position.clone().setY(tk.g.position.y + .75), tk.tag, .6, 1);
@@ -2269,29 +2279,32 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
     impTick(t, dt); dropTick(t);
     beam.material.opacity = .16 + Math.sin(t * 3) * .07; destRing.scale.setScalar(1 + (t % 1.2) * .35); destRing.material.opacity = 1 - (t % 1.2) / 1.2;
     flag.rotation.y = Math.sin(t * 1.5) * (flagNew ? .18 : .3); flagTick(t);
-    waveTex.offset.set(t * .012, Math.sin(t * .4) * .02); waterU.uTime.value = t; waterU.uAmp.value = 1 - .8 * smooth(22, 60, cam.dist);
+    waveTex.offset.set(ts * .012, Math.sin(ts * .4) * .02); waterU.uTime.value = ts; waterU.uAmp.value = 1 - .8 * smooth(22, 60, cam.dist);
     waves.material.opacity = .22 * (1 - smooth(18, 40, cam.dist));
     const mo = smooth(26, 46, cam.dist) * .9; mapTexts.forEach(m => { m.visible = mo > .01; m.material.opacity = mo; });
-    boats.forEach(b => { b.g.position.y = .04 + Math.sin(t * 1.6 + b.ph) * .025; b.g.rotation.z = Math.sin(t * 1.3 + b.ph) * .06; b.g.rotation.x = Math.sin(t * 1.1 + b.ph * 2) * .04; });
-    steam.forEach(sp => { const u = (t * .32 + sp.userData.ph) % 1; sp.position.set(sp.userData.x + Math.sin(t + u * 4) * .08, LAND + .55 + u * 1.2, sp.userData.z); sp.scale.setScalar(.35 + u * .75); sp.material.opacity = Math.sin(u * Math.PI) * .8; });
+    boats.forEach(b => { b.g.position.y = .04 + Math.sin(ts * 1.6 + b.ph) * .025; b.g.rotation.z = Math.sin(ts * 1.3 + b.ph) * .06; b.g.rotation.x = Math.sin(ts * 1.1 + b.ph * 2) * .04; });
+    steam.forEach(sp => { const u = (ts * .32 + sp.userData.ph) % 1; sp.position.set(sp.userData.x + Math.sin(ts + u * 4) * .08, LAND + .55 + u * 1.2, sp.userData.z); sp.scale.setScalar(.35 + u * .75); sp.material.opacity = Math.sin(u * Math.PI) * .8; });
     const co = Math.min(.85, Math.max(0, (cam.dist - 45) / 50));
     clouds.visible = co > .01; clouds.material.opacity = co;
     if (clouds.visible) {
       const M = new THREE.Matrix4(), q = new THREE.Quaternion();
-      cloudData.forEach(([cx, cz, dx, dz, sc, y], i) => { const x = tx0 + ((cx - tx0 + t * .35) % TW + TW) % TW; M.compose(new THREE.Vector3(x + dx, y, cz + dz), q, new THREE.Vector3(sc, sc * .6, sc)); clouds.setMatrixAt(i, M); });
+      cloudData.forEach(([cx, cz, dx, dz, sc, y], i) => { const x = tx0 + ((cx - tx0 + ts * .35) % TW + TW) % TW; M.compose(new THREE.Vector3(x + dx, y, cz + dz), q, new THREE.Vector3(sc, sc * .6, sc)); clouds.setMatrixAt(i, M); });
       clouds.instanceMatrix.needsUpdate = true;
     }
     candPool.forEach(m => { if (m.visible) m.scale.setScalar((m.userData.sel ? 1.35 : 1) + Math.sin(t * 6) * .06); });
-    if (snow.visible) {
+    if (snow.visible && !calm) {
       for (let i = 0; i < Q.snow; i++) {
         snowPos[i * 3 + 1] -= dt * (1.2 + (i % 7) * .12); snowPos[i * 3] += Math.sin(t + i) * dt * .2;
         if (snowPos[i * 3 + 1] < 0) snowPos[i * 3 + 1] += 14;
       }
-      snowGeo.attributes.position.needsUpdate = true; snow.position.set(cam.target.x, LAND, cam.target.z);
+      snowGeo.attributes.position.needsUpdate = true; 
     }
+    if (snow.visible) snow.position.set(cam.target.x, LAND, cam.target.z);
     // 引いて見ているときは小さな駅の名前を隠す（大きな駅・目的地・独占駅は出す）
     const far = cam.dist > 34;
-    labels.forEach(l => { if (far && !l.big && !l.el.classList.contains('dest') && !l.el.classList.contains('mono') && !l.el.classList.contains('yen')) { l.el.style.display = 'none'; return; } toScreen(l.pos, l.el); });
+    const moved = labelsDirty || !lastCam.equals(camera.matrixWorld) || !lastProj.equals(camera.projectionMatrix);
+    if (moved) { lastCam.copy(camera.matrixWorld); lastProj.copy(camera.projectionMatrix); labelsDirty = false; }
+    if (moved) labels.forEach(l => { if (far && !l.big && !l.el.classList.contains('dest') && !l.el.classList.contains('mono') && !l.el.classList.contains('yen')) { if (l.el.style.display !== 'none') l.el.style.display = 'none'; return; } toScreen(l.pos, l.el); });
     for (let i = floats.length - 1; i >= 0; i--) {
       const f = floats[i], age = (now - f.t0) / 1500;
       if (age >= 1) { f.el.remove(); floats.splice(i, 1); continue; }
@@ -2304,8 +2317,9 @@ export function createBoard({ canvas, overlay, getViewRect, onPick, onHover }) {
 
   // 駅の表示（物件の持ち主の点・独占の色）
   // 買えるかな：0＝なし、1＝￥（買える物件あり）、2＝回る￥（全部買えば独占）
-  function setBuyMark(id, m) { const el = labels.get(id).el; el.classList.toggle('yen', m > 0); el.classList.toggle('yen2', m === 2); }
+  function setBuyMark(id, m) { labelsDirty = true; const el = labels.get(id).el; el.classList.toggle('yen', m > 0); el.classList.toggle('yen2', m === 2); }
   function setStation(id, { pips, mono }) {
+    labelsDirty = true;
     const l = labels.get(id); l.el.querySelector('.pips').innerHTML = pips.map(c => `<i style="background:${c || ''}"></i>`).join('');
     l.el.style.setProperty('--mono', mono || ''); l.el.classList.toggle('mono', !!mono);
     plat.setColorAt(stIndex[id], new THREE.Color(mono || '#efe5cf')); plat.instanceColor.needsUpdate = true;
