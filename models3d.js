@@ -475,8 +475,7 @@ export function applyModels(board) {
     { const x = sky.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 32); g.addColorStop(0, '#5c9fd6'); g.addColorStop(.45, '#b9dcf3'); g.addColorStop(.5, '#eef7fc'); g.addColorStop(1, '#7c8f7a'); x.fillStyle = g; x.fillRect(0, 0, 64, 32); }
     const skyTex = new THREE.CanvasTexture(sky); skyTex.mapping = THREE.EquirectangularReflectionMapping; skyTex.colorSpace = THREE.SRGBColorSpace;
     const skyEnv = new THREE.PMREMGenerator(renderer).fromEquirectangular(skyTex).texture;
-    const uTime = { value: 0 }; const t0 = performance.now();
-    (function tick() { uTime.value = (performance.now() - t0) / 1000; requestAnimationFrame(tick); })();
+    const uTime = { value: 0 }, t0 = performance.now(), calm = matchMedia('(prefers-reduced-motion: reduce)');   // 時計は水を描くときだけ進める
 
     const outlines = [];
     waters.forEach(w => {
@@ -510,7 +509,7 @@ export function applyModels(board) {
                             cos(p.y * 1.9 - t * 1.2) + .7 * cos(p.y * .87 - p.x * 1.13 + t * .9) + .4 * cos(p.y * 2.9 + p.x * 2.7 - t * 1.9)) * .05;
               normal = normalize(normal + (viewMatrix * vec4(g.x, 0.0, g.y, 0.0)).xyz); }`);
       };
-      w.material = m;
+      w.material = m; w.onBeforeRender = () => { if (!calm.matches) uTime.value = (performance.now() - t0) / 1000; };
     });
     // 岸の砂は、湿った土っぽい色に
     // 岸：今の太い砂の帯は道路のように見えるので隠し、細い泥の帯（湖の形を外へ 0.09 広げたもの）に替える

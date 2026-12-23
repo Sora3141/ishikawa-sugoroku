@@ -42,7 +42,7 @@ GEO = T.get('geo')   # tools/geoterrain.py が本物の県境から作った輪�
 if GEO:
     NJ = T['notojima']   # geoterrain.py で大きくして、まわりの本土を水路にしてある
 else:
-    # 能登島は駅が 8 つあるので、盤の上では少し大きく描く（本家も都市部を大きくしている）
+    # 能登島は駅が 8 つあるので、盤の上では少し大きく描く
     _cx = sum(x for x, y in T['notojima']) / len(T['notojima']); _cy = sum(y for x, y in T['notojima']) / len(T['notojima'])
     NJ = T['notojima'] = [[_cx + (x - _cx) * 1.25, _cy + (y - _cy) * 1.25] for x, y in T['notojima']]
 def in_lake(x, y, pad=.25):   # 湖は [名前, 輪郭] （geoterrain.py が本物の形で作る）。前の楕円 [x, y, rx, ry, 名前] にも対応
@@ -252,7 +252,7 @@ for a, b in sorted(edges, key=lambda e: (e not in mst, G[e])):
 print('引いた道', done, '普通マス', len(route))
 
 # ---------- 行き止まりと長い一本道に抜け道を足す ----------
-# 本家の盤は輪になった線が多く、行き止まりの先が目的地になると戻るだけで何か月もかかる。
+# 輪になった線が少ないと、行き止まりの先が目的地になると戻るだけで何か月もかかる。
 # 地図では近いのに道のりが遠い駅（今の道で 2 倍＋4 マス以上）へ、もう 1 本つなぐ。
 def link_graph():
     g = {}
@@ -364,7 +364,7 @@ for _ in range(RING_N):
 print('小さな輪', rings, ' 輪から遠いまま', len(cand))
 print('抜け道', loops, '（行き止まり', len(dead), 'から）  長い一本道に', chains, '普通マス', len(route))
 
-# ---------- 船の航路（本家の港駅と航路にあたる） ----------
+# ---------- 船の航路 ----------
 # 港の駅どうしを、海の上のマスでつなぐ。陸を回るより近い。航路のマスもふつうのマス（青・赤・黄）。
 # 端の駅は候補から、海の道がいちばん短くなる組をえらぶ。港の駅のそば（SEA_PORT マス以内）だけ陸を通ってよい
 SEA_ROUTES = [
